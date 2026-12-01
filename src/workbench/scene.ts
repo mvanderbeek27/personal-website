@@ -20,6 +20,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createLoops, restPose } from './loops';
 
 export interface WorkbenchOptions {
   canvas: HTMLCanvasElement;
@@ -51,6 +52,13 @@ const PORTRAIT_DIR = new Vector3(1.0, 1.35, 0.42).normalize();
 const FOV = 30;
 const TWEEN_MS = 750;
 const LIFT = 0.07;
+const DRAG_START_PX = 6;
+const YAW_PER_PX = 0.005;
+const PITCH_PER_PX = 0.004;
+const PITCH_LIMIT = 0.35;
+const LOOP_FRAME_MS = 30;
+
+const UP = new Vector3(0, 1, 0);
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -131,6 +139,9 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     }
   });
 
+  const loops = createLoops(gltf.scene, scene);
+  if (opts.reducedMotion) restPose(loops);
+
   const sceneSphere = new Box3().setFromObject(gltf.scene).getBoundingSphere(new Sphere());
   const groupSpheres = new Map<string, Sphere>();
   const labelAnchors = new Map<string, Vector3>();
@@ -146,6 +157,15 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   let focused: string | null = null;
   let hovered: string | null = null;
   let parallax = new Vector2();
+  let yaw = 0;
+  let pitch = 0;
+  let yawVelocity = 0;
+  let dragging = false;
+  let inView = true;
+  let loopTime = 0;
+  let lastRender = 0;
+  let liftsMoving = false;
+  const highlighted = new Set<string>();
   let currentInset = { right: 0, bottom: 0 };
 
   function overviewView(): View {
@@ -192,8 +212,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   }
 
   function applyView(v: View) {
-    const dir = v.dir.clone();
-    if (!focused) {
+    const dir = v.dir.clone().applyAxisAngle(UP, yaw);
+    dir.y += pitch;
+    dir.y = Math.max(0.15, dir.y);
+    dir.normalize();
+    if (!focused && !dragging) {
       dir.x += parallax.x * 0.05;
       dir.y += parallax.y * 0.03;
       dir.normalize();
@@ -209,8 +232,25 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     camera.updateProjectionMatrix();
   }
 
+  const lastMatrix = new Float32Array(32);
   const projected = new Map<string, { x: number; y: number; visible: boolean }>();
   const tmp = new Vector3();
+
+  function cameraMoved(): boolean {
+    const world = camera.matrixWorld.elements;
+    const proj = camera.projectionMatrix.elements;
+    let moved = false;
+    for (let i = 0; i < 16; i++) {
+      if (lastMatrix[i] !== world[i] || lastMatrix[16 + i] !== proj[i]) moved = true;
+      lastMatrix[i] = world[i];
+      lastMatrix[16 + i] = proj[i];
+    }
+    return moved;
+  }
+
+  function looping(): boolean {
+    return !opts.reducedMotion && inView && !document.hidden;
+  }
 
   function emitPositions() {
     for (const [slug, anchor] of labelAnchors) {
@@ -232,6 +272,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   function tick() {
     frame = 0;
     const now = performance.now();
+    const busy = tweenDuration > 0 || dragging || yawVelocity !== 0 || liftsMoving;
+    if (!busy && now - lastRender < LOOP_FRAME_MS) {
+      request();
+      return;
+    }
     let animating = false;
 
     if (tweenDuration > 0) {
@@ -245,6 +290,24 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
     const dt = Math.min((now - lastTick) / 1000, 0.05);
     lastTick = now;
+
+    if (!dragging && yawVelocity !== 0) {
+      yaw += yawVelocity * dt;
+      yawVelocity *= Math.exp(-dt * 6);
+      if (Math.abs(yawVelocity) < 0.01) yawVelocity = 0;
+      else animating = true;
+    }
+
+    if (looping()) {
+      loopTime += dt;
+      highlighted.clear();
+      const active = hovered ?? focused;
+      if (active) highlighted.add(active);
+      loops.update(loopTime, highlighted);
+      animating = true;
+    }
+
+    let lifting = false;
     for (const [slug, obj] of groups) {
       const goal = slug === hovered && !focused ? LIFT : 0;
       const value = lifts.get(slug)!;
@@ -252,12 +315,15 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       const settled = Math.abs(next - goal) < 0.0005 ? goal : next;
       lifts.set(slug, settled);
       obj.position.y = rest.get(slug)! + settled;
-      if (settled !== goal) animating = true;
+      if (settled !== goal) lifting = true;
     }
+    liftsMoving = lifting;
+    if (lifting) animating = true;
 
     applyView(current);
     renderer.render(scene, camera);
-    emitPositions();
+    lastRender = now;
+    if (cameraMoved() || lifting) emitPositions();
     if (animating) request();
   }
 
@@ -270,6 +336,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     width = Math.max(1, rect.width);
     height = Math.max(1, rect.height);
     renderer.setSize(width, height, false);
+    lastMatrix.fill(0);
     to = focused ? focusView(focused, currentInset) : overviewView();
     current = to;
     tweenDuration = 0;
@@ -289,7 +356,35 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     return obj ? obj.name.slice(5) : null;
   }
 
+  let downAt: { x: number; y: number; id: number } | null = null;
+  let lastDrag = { x: 0, y: 0, t: 0 };
+
   function onMove(event: PointerEvent) {
+    if (!event.isPrimary) return;
+    if (downAt && event.pointerId === downAt.id) {
+      if (!dragging && Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > DRAG_START_PX) {
+        dragging = true;
+        yawVelocity = 0;
+        lastDrag = { x: event.clientX, y: event.clientY, t: event.timeStamp };
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = 'grabbing';
+        if (hovered) {
+          hovered = null;
+          opts.onHover(null);
+        }
+      }
+      if (dragging) {
+        const dx = event.clientX - lastDrag.x;
+        const dy = event.clientY - lastDrag.y;
+        const dtMs = Math.max(1, event.timeStamp - lastDrag.t);
+        yaw -= dx * YAW_PER_PX;
+        if (event.pointerType === 'mouse') pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch + dy * PITCH_PER_PX));
+        yawVelocity = opts.reducedMotion ? 0 : 0.7 * yawVelocity + 0.3 * ((-dx * YAW_PER_PX) / dtMs) * 1000;
+        lastDrag = { x: event.clientX, y: event.clientY, t: event.timeStamp };
+        request();
+        return;
+      }
+    }
     if (event.pointerType === 'mouse' && !focused && !opts.reducedMotion) {
       const rect = canvas.getBoundingClientRect();
       parallax.set((event.clientX - rect.left) / rect.width - 0.5, (event.clientY - rect.top) / rect.height - 0.5);
@@ -297,35 +392,54 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     const slug = focused ? null : slugAt(event);
     if (slug !== hovered) {
       hovered = slug;
-      canvas.style.cursor = slug ? 'pointer' : '';
+      canvas.style.cursor = slug ? 'pointer' : 'grab';
       opts.onHover(slug);
     }
     request();
   }
 
   function onLeave() {
+    if (dragging) return;
     if (hovered) {
       hovered = null;
-      canvas.style.cursor = '';
+      canvas.style.cursor = 'grab';
       opts.onHover(null);
     }
     request();
   }
 
-  let downAt: { x: number; y: number } | null = null;
   function onDown(event: PointerEvent) {
-    downAt = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY } : null;
+    downAt = event.button === 0 && event.isPrimary ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null;
   }
-  function onCancel() {
+  function endDrag(event: PointerEvent): boolean {
     downAt = null;
+    if (!dragging) return false;
+    dragging = false;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    if (event.timeStamp - lastDrag.t > 80) yawVelocity = 0;
+    canvas.style.cursor = 'grab';
+    request();
+    return true;
+  }
+  function onCancel(event: PointerEvent) {
+    endDrag(event);
   }
   function onUp(event: PointerEvent) {
-    if (!downAt || event.button !== 0 || !event.isPrimary) return;
-    const moved = Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y);
-    downAt = null;
-    if (moved > 8) return;
-    opts.onPick(focused ? null : slugAt(event));
+    const isClick = downAt !== null && !dragging && event.button === 0 && event.isPrimary;
+    endDrag(event);
+    if (isClick) opts.onPick(focused ? null : slugAt(event));
   }
+
+  const visibility = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    request();
+  });
+  visibility.observe(canvas);
+  function onVisibility() {
+    if (!document.hidden) request();
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+  canvas.style.cursor = 'grab';
 
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', onLeave);
@@ -342,7 +456,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       currentInset = inset;
       if (focused) {
         hovered = null;
-        canvas.style.cursor = '';
+        canvas.style.cursor = 'grab';
         parallax.set(0, 0);
       }
       from = current;
@@ -361,6 +475,9 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('webglcontextlost', opts.onLost);
+      visibility.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+      loops.dispose();
       envTarget.dispose();
       renderer.dispose();
     },

@@ -251,8 +251,9 @@ const slugs = projects.map((p) => p.id);
 
     stage.classList.add('is-3d');
     if (hint) {
-      const verb = window.matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
-      hint.textContent = `${verb} anything on the desk to zoom in.`;
+      hint.textContent = window.matchMedia('(pointer: coarse)').matches
+        ? 'Tap anything on the desk to zoom in. Swipe sideways to turn it.'
+        : 'Click anything on the desk to zoom in. Drag to turn it.';
     }
 
     if (location.hash) {

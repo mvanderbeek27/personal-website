@@ -145,6 +145,16 @@ def group(slug, xy):
     return empty
 
 
+def pivot(name, loc, parent=None, rot=(0, 0, 0)):
+    empty = bpy.data.objects.new(name, None)
+    empty.location = loc
+    empty.rotation_euler = rot
+    bpy.context.collection.objects.link(empty)
+    if parent:
+        empty.parent = parent
+    return empty
+
+
 def lines(prefix, parent, origin, width, rows, gap, mat, z, seed, rot=0.0):
     rnd = random.Random(seed)
     for i in range(rows):
@@ -174,11 +184,11 @@ def build_trec(m, g):
     cyl("trec-stamp-base", 0.13, 0.07, (0.72, -0.42, 0.035), m["ink"], g, bevel=0.012)
     cyl("trec-stamp-neck", 0.04, 0.2, (0.72, -0.42, 0.17), m["quiet"], g)
     sphere("trec-stamp-knob", 0.085, (0.72, -0.42, 0.31), m["amber"], g)
-    lens_rot = (0, 0, 0.6)
-    torus("trec-lens-rim", 0.22, 0.028, (-0.62, -0.42, 0.04), m["ink"], g, rot=lens_rot)
-    cyl("trec-lens", 0.205, 0.012, (-0.62, -0.42, 0.04), m["glass"], g, verts=32, bevel=0)
-    cyl("trec-lens-handle", 0.035, 0.42, (-0.62 - 0.4 * math.cos(0.6), -0.42 - 0.4 * math.sin(0.6), 0.04),
-        m["ink"], g, rot=(0, math.pi / 2, 0.6))
+    rig = pivot("anim-lens", (-0.62, -0.42, 0.04), g)
+    torus("trec-lens-rim", 0.22, 0.028, (0, 0, 0), m["ink"], rig, rot=(0, 0, 0.6))
+    cyl("trec-lens", 0.205, 0.012, (0, 0, 0), m["glass"], rig, verts=32, bevel=0)
+    cyl("trec-lens-handle", 0.035, 0.42, (-0.4 * math.cos(0.6), -0.4 * math.sin(0.6), 0),
+        m["ink"], rig, rot=(0, math.pi / 2, 0.6))
 
 
 def build_schedulebuild(m, g):
@@ -216,11 +226,12 @@ def build_router(m, g):
     box("router-shroud", (1.36, 0.52, 0.12), (0, 0, 0.13), m["ink"], g, bevel=0.03)
     for i, x in enumerate((-0.33, 0.33)):
         cyl(f"router-fan-well{i}", 0.21, 0.03, (x, 0, 0.19), m["quiet"], g, verts=32)
+        rotor = pivot(f"anim-fan{i}", (x, 0, 0.21), g)
         for b in range(7):
             a = b * 2 * math.pi / 7
             box(f"router-fan{i}-blade{b}", (0.16, 0.05, 0.008),
-                (x + 0.1 * math.cos(a), 0.1 * math.sin(a), 0.21), m["sage"], g, rot=(0.35, 0, a), bevel=0)
-        cyl(f"router-fan-hub{i}", 0.05, 0.03, (x, 0, 0.215), m["ink"], g)
+                (0.1 * math.cos(a), 0.1 * math.sin(a), 0), m["sage"], rotor, rot=(0.35, 0, a), bevel=0)
+        cyl(f"router-fan-hub{i}", 0.05, 0.03, (0, 0, 0.005), m["amber"], rotor)
     box("router-bracket", (0.03, 0.58, 0.24), (-0.72, 0, 0.12), m["steel"], g, bevel=0.004)
     box("router-strip", (1.2, 0.012, 0.02), (0, -0.265, 0.2), m["amber_glow"], g, bevel=0)
     box("router-meter", (0.5, 0.26, 0.42), (0.38, -0.78, 0.21), m["paper"], g, bevel=0.04)
@@ -230,9 +241,10 @@ def build_router(m, g):
         box(f"router-tick{t}", (0.004, 0.004, 0.028),
             (0.38 + 0.12 * math.cos(a), -0.922, 0.2 + 0.12 * math.sin(a)), m["paper"], g,
             rot=(0, -(a - math.pi / 2), 0), bevel=0)
-    a = math.radians(140)
+    needle = pivot("anim-needle", (0.38, -0.926, 0.2), g)
+    a = math.radians(90)
     box("router-needle", (0.004, 0.006, 0.13),
-        (0.38 + 0.055 * math.cos(a), -0.926, 0.2 + 0.055 * math.sin(a)), m["amber_glow"], g,
+        (0.055 * math.cos(a), 0, 0.055 * math.sin(a)), m["amber_glow"], needle,
         rot=(0, -(a - math.pi / 2), 0), bevel=0)
     sphere("router-led", 0.022, (0.55, -0.915, 0.38), m["amber_glow"], g, segments=16)
     bpy.ops.curve.primitive_bezier_curve_add(location=(0, 0, 0))
@@ -256,6 +268,7 @@ def build_galaxy(m, g):
     cyl("galaxy-base", 0.34, 0.1, (0, 0, 0.05), m["ink"], g, verts=32, bevel=0.03)
     cyl("galaxy-neck", 0.12, 0.12, (0, 0, 0.16), m["quiet"], g, verts=28)
     sphere("galaxy-orb", 0.48, (0, 0, 0.68), m["glass"], g, segments=32)
+    spin = pivot("anim-galaxy", (0, 0, 0.68), g, rot=(0.45, 0, 0))
     rnd = random.Random(42)
     for mat_name, count in (("amber_glow", 70), ("teal_glow", 110)):
         bm = bmesh.new()
@@ -265,18 +278,16 @@ def build_galaxy(m, g):
             radius = 0.04 + t * 0.34
             angle = arm * 2 * math.pi / 3 + t * 4.2 + rnd.gauss(0, 0.22)
             pos = Vector((radius * math.cos(angle), radius * math.sin(angle), rnd.gauss(0, 0.025)))
-            pos = Matrix.Rotation(0.45, 3, "X") @ pos
             size = rnd.uniform(0.008, 0.02) * (1.6 if mat_name == "amber_glow" else 1.0)
-            bmesh.ops.create_icosphere(bm, subdivisions=1, radius=size,
-                                       matrix=Matrix.Translation(pos + Vector((0, 0, 0.68))))
+            bmesh.ops.create_icosphere(bm, subdivisions=1, radius=size, matrix=Matrix.Translation(pos))
         mesh = bpy.data.meshes.new(f"galaxy-stars-{mat_name}")
         bm.to_mesh(mesh)
         bm.free()
         obj = bpy.data.objects.new(mesh.name, mesh)
         bpy.context.collection.objects.link(obj)
         obj.data.materials.append(m[mat_name])
-        obj.parent = g
-    sphere("galaxy-core", 0.05, (0, 0, 0.68), m["amber_glow"], g, segments=24)
+        obj.parent = spin
+    sphere("galaxy-core", 0.05, (0, 0, 0), m["amber_glow"], spin, segments=24)
 
 
 def build_job_digest(m, g):
@@ -288,8 +299,9 @@ def build_job_digest(m, g):
     for i, dz in enumerate((0.0, 0.035, 0.07)):
         box(f"mail-letter{i}", (0.34, 0.26, 0.012), (0.02 * i, -0.47, 0.66 + dz), m["paper"], g,
             rot=(0.15, 0, 0.05 * i), bevel=0.003)
-    box("mail-flag-arm", (0.03, 0.03, 0.42), (0.25, 0.18, 1.02), m["ink"], g, bevel=0.005)
-    box("mail-flag", (0.02, 0.2, 0.13), (0.26, 0.09, 1.17), m["amber"], g, bevel=0.01)
+    flag = pivot("anim-flag", (0.25, 0.18, 0.84), g)
+    box("mail-flag-arm", (0.03, 0.03, 0.42), (0, 0, 0.18), m["ink"], flag, bevel=0.005)
+    box("mail-flag", (0.02, 0.2, 0.13), (0.01, -0.09, 0.33), m["amber"], flag, bevel=0.01)
     for i, (x, y, r) in enumerate(((0.45, -0.45, 0.4), (0.62, -0.2, -0.2), (-0.5, -0.5, 0.9))):
         box(f"mail-envelope{i}", (0.34, 0.22, 0.012), (x, y, 0.006 + i * 0.002), m["paper"], g,
             rot=(0, 0, r), bevel=0.003)
@@ -316,12 +328,61 @@ def build_receipts(m, g):
     for k, (x, y, n) in enumerate(((0.55, -0.35, 5), (0.32, -0.6, 3), (0.72, -0.05, 2))):
         for j in range(n):
             cyl(f"coin{k}-{j}", 0.1, 0.022, (x + 0.004 * j, y, 0.011 + j * 0.023), m["coin"], g, verts=28, bevel=0.004)
+    spinner = pivot("anim-coin", (-0.05, -0.6, 0.1), g)
+    cyl("coin-spinning", 0.1, 0.022, (0, 0, 0), m["coin"], spinner, rot=(math.pi / 2, 0, 0), verts=28, bevel=0.004)
+
+
+def rod(name, a, b, r, mat, parent):
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    obj = cyl(name, r, d.length, (a + b) / 2, mat, parent, verts=8, bevel=0)
+    obj.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    return obj
+
+
+def build_cradle(m, c):
+    box("cradle-base", (0.62, 0.34, 0.04), (0, 0, 0.02), m["ink"], c, bevel=0.012)
+    top = 0.5
+    for x in (-0.27, 0.27):
+        for y in (-0.14, 0.14):
+            cyl(f"cradle-post{x}{y}", 0.012, top - 0.04, (x, y, 0.04 + (top - 0.04) / 2), m["steel"], c, verts=12)
+    for y in (-0.14, 0.14):
+        cyl(f"cradle-bar{y}", 0.012, 0.56, (0, y, top), m["steel"], c, rot=(0, math.pi / 2, 0), verts=12)
+    length = 0.34
+    for i in range(5):
+        x = -0.16 + i * 0.08
+        p = pivot(f"anim-cradle{i}", (x, 0, top), c)
+        sphere(f"cradle-ball{i}", 0.039, (0, 0, -length), m["steel"], p, segments=20)
+        for y in (-0.14, 0.14):
+            rod(f"cradle-string{i}{y}", (0, y, 0), (0, 0, -length + 0.03), 0.003, m["quiet"], p)
+
+
+def build_plane(m):
+    bm = bmesh.new()
+    nose = bm.verts.new((0.24, 0, 0))
+    tail = bm.verts.new((-0.2, 0, 0.0))
+    left = bm.verts.new((-0.22, 0.17, 0.035))
+    right = bm.verts.new((-0.22, -0.17, 0.035))
+    keel = bm.verts.new((-0.2, 0, -0.06))
+    for face in ((nose, tail, left), (nose, right, tail), (nose, keel, tail)):
+        bm.faces.new(face)
+    mesh = bpy.data.meshes.new("anim-plane")
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("anim-plane", mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(m["paper"])
+    obj.location = (1.55, 0.6, 1.75)
+    obj.rotation_euler = (0.3, 0.08, 2.7)
 
 
 def build_extras(m):
     mug = cyl("mug", 0.17, 0.32, (-1.05, 0.2, 0.16), m["amber"], verts=28, bevel=0.02)
     torus("mug-handle", 0.09, 0.025, (-0.88, 0.05, 0.17), m["amber"], rot=(math.pi / 2, 0, -0.7))
     cyl("mug-coffee", 0.15, 0.01, (-1.05, 0.2, 0.29), m["ink"], verts=28, bevel=0)
+    pivot("anim-steam", (-1.05, 0.2, 0.32))
+    build_cradle(m, pivot("cradle", (1.2, 0.05, 0), rot=(0, 0, 0.35)))
+    build_plane(m)
     for i, (w, c) in enumerate(((0.95, "ink"), (0.85, "teal"), (0.9, "quiet"))):
         box(f"book{i}", (w, 0.62, 0.1), (-3.1 + 0.02 * i, -0.05, 0.05 + 0.1 * i), m[c], rot=(0, 0, 0.06 * i - 0.05),
             bevel=0.015)

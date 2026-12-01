@@ -1,0 +1,158 @@
+---
+import { Picture } from 'astro:assets';
+import soupKitchen from '../assets/photos/soup-kitchen.jpg';
+import sandwiches from '../assets/photos/sock-drive-sandwiches.jpg';
+import handout from '../assets/photos/sock-drive-handout.jpg';
+
+const formats: ('avif' | 'webp')[] = ['avif', 'webp'];
+---
+
+<section id="volunteering" class="volunteer breakout" aria-labelledby="volunteering-title">
+  <header class="vol-head">
+    <div>
+      <p class="vol-eyebrow">Off the keyboard</p>
+      <h2 id="volunteering-title">Volunteering</h2>
+    </div>
+    <p class="vol-lede">
+      Outside class I help feed people experiencing homelessness: making and handing out food,
+      waiting tables and cleaning up after.
+    </p>
+  </header>
+
+  <div class="vol-grid">
+    <figure class="vol-photo vol-tall">
+      <Picture
+        src={soupKitchen}
+        formats={formats}
+        widths={[480, 800, 1200]}
+        sizes="(max-width: 767px) 100vw, 45vw"
+        alt="Me with three other volunteers in Siena sweatshirts, standing together in the soup kitchen."
+        loading="lazy"
+      />
+      <figcaption>
+        <strong>Soup kitchen.</strong> We served hot lunches as waiters, then cleared the tables and
+        packed up the kitchen once service was over.
+      </figcaption>
+    </figure>
+
+    <figure class="vol-photo">
+      <Picture
+        src={sandwiches}
+        formats={formats}
+        widths={[480, 800, 1200, 1600]}
+        sizes="(max-width: 767px) 100vw, 52vw"
+        alt="Volunteers around a long table covered in loaves and trays, making sandwiches. I'm seated in the middle in a Siena shirt."
+        loading="lazy"
+      />
+      <figcaption>
+        <strong>Sock drive, Saratoga.</strong> With the Secular Franciscan Order, we collected socks
+        and made sandwiches.
+      </figcaption>
+    </figure>
+
+    <figure class="vol-photo">
+      <Picture
+        src={handout}
+        formats={formats}
+        widths={[480, 800, 1200, 1600]}
+        sizes="(max-width: 767px) 100vw, 52vw"
+        alt="Volunteers outside at dusk beside tables of food and soup containers, ready to hand them out."
+        loading="lazy"
+      />
+      <figcaption>Then we handed the socks and food out in person.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .volunteer {
+    margin-block: clamp(3rem, 8vw, 6rem);
+  }
+  .vol-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: var(--space-3) clamp(2rem, 6vw, 6rem);
+    align-items: end;
+    margin-bottom: clamp(1.5rem, 3vw, 2.5rem);
+  }
+  .vol-eyebrow {
+    margin: 0 0 var(--space-1);
+    color: var(--color-muted);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .vol-head h2 {
+    margin: 0;
+    font-size: clamp(2.4rem, 6vw, 4.75rem);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+  }
+  .vol-lede {
+    margin: 0;
+    max-width: 34ch;
+    font-family: var(--font-display);
+    font-size: clamp(1.15rem, 1.9vw, 1.6rem);
+    font-weight: 300;
+    line-height: 1.3;
+    text-wrap: pretty;
+  }
+  .vol-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(0.75rem, 1.6vw, 1.25rem);
+  }
+  .vol-photo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .vol-photo picture {
+    display: block;
+    overflow: hidden;
+    border-radius: 1.25rem;
+    background: var(--color-border);
+    aspect-ratio: 4 / 3;
+  }
+  .vol-tall {
+    grid-row: span 2;
+  }
+  .vol-tall picture {
+    flex: 1;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  .vol-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .vol-tall img {
+    object-position: 50% 35%;
+  }
+  .vol-photo figcaption {
+    max-width: 46ch;
+    color: var(--color-muted);
+    font-size: 0.98rem;
+    line-height: 1.45;
+  }
+  .vol-photo figcaption strong {
+    color: var(--color-fg);
+  }
+  @media (max-width: 767px) {
+    .vol-head,
+    .vol-grid {
+      grid-template-columns: 1fr;
+    }
+    .vol-tall {
+      grid-row: auto;
+    }
+    .vol-tall picture {
+      aspect-ratio: 4 / 5;
+    }
+  }
+</style>

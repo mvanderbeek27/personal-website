@@ -172,6 +172,20 @@ button:focus-visible {
   font-weight: 600;
 }
 
+@media (max-width: 480px) {
+  .site-header ul {
+    column-gap: 0.7rem;
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-header ul {
+    column-gap: 0.5rem;
+    font-size: 0.85rem;
+  }
+}
+
 .site-header ul a:hover {
   text-decoration: underline;
   text-decoration-color: var(--color-signal);

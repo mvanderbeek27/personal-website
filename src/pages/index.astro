@@ -2,16 +2,32 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Workbench from '../components/Workbench.astro';
 import RouterToy from '../components/RouterToy.astro';
+import Volunteering from '../components/Volunteering.astro';
+import { Image } from 'astro:assets';
+import avatar from '../assets/figures/avatar.jpg';
+import atDesk from '../assets/figures/at-desk.jpg';
+import waving from '../assets/figures/waving.jpg';
+import whiteboard from '../assets/figures/whiteboard.jpg';
 import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
 ---
 
 <BaseLayout description={POSITIONING} path="/">
   <section class="hero breakout" aria-labelledby="hero-title">
-    <h1 id="hero-title" class="hero-name">
-      <span>Maxwell</span>
-      <span>Vanderbeek</span>
-    </h1>
+    <div class="hero-top">
+      <h1 id="hero-title" class="hero-name">
+        <span>Maxwell</span>
+        <span>Vanderbeek</span>
+      </h1>
+      <Image
+        class="hero-avatar"
+        src={avatar}
+        widths={[160, 320, 480]}
+        sizes="(max-width: 767px) 16vw, clamp(7rem, 13vw, 13rem)"
+        alt="A clay figurine portrait of me."
+        loading="eager"
+      />
+    </div>
     <div class="hero-row">
       <p class="hero-pitch">
         CS, math and data science at Siena. I research <strong>LLM efficiency</strong> and{' '}
@@ -33,43 +49,79 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
   <Workbench />
 
+  <Volunteering />
+
   <RouterToy />
 
   <section id="research" aria-labelledby="research-title">
     <h2 id="research-title">Research</h2>
-    <p>
-      Sauer, A., Vanderbeek, M., and Lim, D. (2025). Leveraging Language Models for Textual
-      Retrieval in the TREC 2025 DRAGUN Track. Proceedings of TREC 2025, NIST.
-    </p>
-    <p>
-      <a href="/projects/trec-dragun/">TREC case study</a> ·
-      <a href="/projects/llm-router/">LLM router research</a>
-    </p>
+    <div class="with-figure">
+      <div>
+        <p>
+          Sauer, A., Vanderbeek, M., and Lim, D. (2025). Leveraging Language Models for Textual
+          Retrieval in the TREC 2025 DRAGUN Track. Proceedings of TREC 2025, NIST.
+        </p>
+        <p>
+          <a href="/projects/trec-dragun/">TREC case study</a> ·
+          <a href="/projects/llm-router/">LLM router research</a>
+        </p>
+      </div>
+      <Image class="figurine" src={whiteboard} widths={[240, 480]} sizes="(max-width: 767px) 7rem, 11rem" alt="" loading="lazy" />
+    </div>
   </section>
 
   <section id="about" aria-labelledby="about-title">
     <h2 id="about-title">About</h2>
-    <p>
-      I study at Siena University, where I am working toward a BS in Computer Science (AI), a BS
-      in Mathematics and a BS in Data Science, expected May 2027. I am a member of Pi Mu Epsilon.
-      Next I want to work on [TODO Max].
-    </p>
+    <div class="with-figure">
+      <p>
+        I study at Siena University, where I am working toward a BS in Computer Science (AI), a BS
+        in Mathematics and a BS in Data Science, expected May 2027. I am a member of Pi Mu Epsilon.
+        Next I want to work on [TODO Max].
+      </p>
+      <Image class="figurine" src={atDesk} widths={[240, 480]} sizes="(max-width: 767px) 7rem, 11rem" alt="" loading="lazy" />
+    </div>
   </section>
 
   <section id="contact" aria-labelledby="contact-title">
     <h2 id="contact-title">Contact</h2>
-    <ul>
-      <li><a href={`mailto:${EMAIL}`}>{EMAIL}</a></li>
-      <li><a href={LINKEDIN}>LinkedIn</a></li>
-      <li><a href={GITHUB}>GitHub</a></li>
-      <li><a href={RESUME}>Resume (PDF)</a></li>
-    </ul>
+    <div class="with-figure">
+      <ul>
+        <li><a href={`mailto:${EMAIL}`}>{EMAIL}</a></li>
+        <li><a href={LINKEDIN}>LinkedIn</a></li>
+        <li><a href={GITHUB}>GitHub</a></li>
+        <li><a href={RESUME}>Resume (PDF)</a></li>
+      </ul>
+      <Image class="figurine" src={waving} widths={[240, 480]} sizes="(max-width: 767px) 7rem, 11rem" alt="" loading="lazy" />
+    </div>
   </section>
 </BaseLayout>
 
 <style>
   .hero {
     padding-block: clamp(1rem, 3.5vw, 3rem) 0;
+  }
+  .hero-top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .hero-avatar {
+    flex: none;
+    width: clamp(7rem, 13vw, 13rem);
+    height: auto;
+    border-radius: 50%;
+  }
+  .with-figure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 11rem;
+    gap: var(--space-4);
+    align-items: center;
+  }
+  .figurine {
+    width: 100%;
+    height: auto;
+    border-radius: 1.25rem;
   }
   .hero-name {
     display: flex;
@@ -131,6 +183,22 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
     flex: none;
   }
   @media (max-width: 767px) {
+    .hero-top {
+      position: relative;
+    }
+    .hero-name {
+      font-size: clamp(2.4rem, 13vw, 3.6rem);
+    }
+    .hero-avatar {
+      position: absolute;
+      top: -0.6rem;
+      right: 0;
+      width: clamp(3.25rem, 16vw, 4rem);
+    }
+    .with-figure {
+      grid-template-columns: minmax(0, 1fr) 7rem;
+      align-items: start;
+    }
     .hero-row {
       grid-template-columns: 1fr;
       align-items: start;

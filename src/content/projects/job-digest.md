@@ -1,5 +1,6 @@
 ---
 title: Job Digest
+short: Job Digest
 order: 5
 oneLine: A daily pipeline that finds new-grad jobs, scores them against my resume and tailors a resume for the best matches.
 role: "[TODO Max: role]"

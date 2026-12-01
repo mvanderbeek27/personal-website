@@ -1,5 +1,6 @@
 ---
 title: ScheduleBuild
+short: ScheduleBuild
 order: 2
 oneLine: Students bring conflict-free schedules to advising; advisors approve in the meeting; schools see demand.
 role: Founder and sole developer

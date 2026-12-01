@@ -1,13 +1,9 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import ProjectCard from '../components/ProjectCard.astro';
+import Workbench from '../components/Workbench.astro';
 import RouterToy from '../components/RouterToy.astro';
 import { NAME, POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
-const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
-const featured = projects.filter((p) => p.data.featured);
-const more = projects.filter((p) => !p.data.featured);
 ---
 
 <BaseLayout description={POSITIONING} path="/">
@@ -21,36 +17,9 @@ const more = projects.filter((p) => !p.data.featured);
     </div>
   </section>
 
-  <RouterToy />
+  <Workbench />
 
-  <section id="work" aria-labelledby="work-title">
-    <h2 id="work-title">Selected work</h2>
-    <ul class="card-list">
-      {
-        featured.map((p) => (
-          <li>
-            <ProjectCard
-              slug={p.id}
-              title={p.data.title}
-              oneLine={p.data.oneLine}
-              metric={p.data.metric}
-            />
-          </li>
-        ))
-      }
-    </ul>
-    <h3>More</h3>
-    <ul class="more-list">
-      {
-        more.map((p) => (
-          <li>
-            <a href={`/projects/${p.id}/`}>{p.data.title}</a>
-            <span class="meta"> — {p.data.oneLine}</span>
-          </li>
-        ))
-      }
-    </ul>
-  </section>
+  <RouterToy />
 
   <section id="research" aria-labelledby="research-title">
     <h2 id="research-title">Research</h2>

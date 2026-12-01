@@ -1,5 +1,6 @@
 ---
 title: Receipt splitter
+short: Receipt splitter
 order: 6
 oneLine: Photo of a receipt in, a per-person split out, with the math checked by code.
 role: "[TODO Max: role]"

@@ -14,6 +14,14 @@ const { title, oneLine, role, dates, metric, stack, links } = entry.data;
 
 <BaseLayout title={title} description={oneLine} path={`/projects/${entry.id}/`}>
   <a class="back-link" href="/#work">Back to selected work</a>
+  <img
+    class="project-hero"
+    src={`/diorama/${entry.id}.webp`}
+    alt=""
+    width="960"
+    height="720"
+    fetchpriority="high"
+  />
   <h1>{title}</h1>
   <p>{oneLine}</p>
   <p class="metric">{metric}</p>
@@ -27,3 +35,14 @@ const { title, oneLine, role, dates, metric, stack, links } = entry.data;
   </div>
   <p class="meta">Stack: {stack.join(', ')}</p>
 </BaseLayout>
+
+<style>
+  .project-hero {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    margin-block: var(--space-3) 0;
+  }
+</style>

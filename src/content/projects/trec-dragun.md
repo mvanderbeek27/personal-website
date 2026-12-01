@@ -1,5 +1,6 @@
 ---
 title: TREC 2025 DRAGUN RAG system
+short: TREC RAG
 order: 1
 oneLine: Writes cited reports that help readers judge whether online news is trustworthy.
 role: Co-developer

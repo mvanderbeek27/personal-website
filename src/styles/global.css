@@ -1,9 +1,12 @@
 :root {
-  --color-bg: #ffffff;
-  --color-fg: #1a1a1a;
-  --color-muted: #555555;
-  --color-border: #cccccc;
-  --color-accent: #0b57d0;
+  --color-bg: #eef1ef;
+  --color-surface: #f8f9f7;
+  --color-fg: #1b2a33;
+  --color-muted: #5e6f72;
+  --color-border: #cfd8d5;
+  --color-accent: #e8a317;
+  --color-signal: #e8a317;
+  --color-link: #2f6f73;
   --font-display: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --space-1: 0.25rem;
@@ -17,11 +20,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #121212;
-    --color-fg: #eeeeee;
-    --color-muted: #b0b0b0;
-    --color-border: #444444;
-    --color-accent: #8ab4f8;
+    --color-bg: #13212a;
+    --color-surface: #1a2b35;
+    --color-fg: #e6ecea;
+    --color-muted: #93a4a6;
+    --color-border: #2f4450;
+    --color-accent: #f2b33d;
+    --color-signal: #f2b33d;
+    --color-link: #7dbdbf;
   }
 }
 
@@ -79,7 +85,7 @@ h3 {
 }
 
 a {
-  color: var(--color-accent);
+  color: var(--color-link);
 }
 
 a:focus-visible,
@@ -144,9 +150,27 @@ button:focus-visible {
 
 .button {
   padding-inline: var(--space-3);
-  border: 2px solid var(--color-accent);
+  border: 2px solid var(--color-fg);
+  border-radius: 999px;
+  background: var(--color-fg);
+  color: var(--color-bg);
   text-decoration: none;
   font-weight: 600;
+}
+
+.button:hover {
+  background: var(--color-signal);
+  border-color: var(--color-signal);
+  color: #1b2a33;
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--color-fg);
+}
+
+body {
+  overflow-x: clip;
 }
 
 .link-row {

@@ -12,7 +12,9 @@
   "dependencies": {
     "@astrojs/check": "^0.9.12",
     "@astrojs/sitemap": "^3.7.6",
+    "@types/three": "0.187.0",
     "astro": "^7.4.13",
+    "three": "0.187.0",
     "typescript": "^6.0.3"
   }
 }

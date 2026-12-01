@@ -1,5 +1,6 @@
 ---
 title: Difficulty-aware LLM router
+short: LLM router
 order: 3
 oneLine: Sends each prompt to the smallest model that can answer it well.
 role: Researcher

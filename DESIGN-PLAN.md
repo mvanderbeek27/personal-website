@@ -1,12 +1,30 @@
-# Design plan (pass 1, for Max's approval)
+# Design plan (pass 2)
 
-Draft v0, 2026-12-01. This is the design-plan pass from the brief's §9. No styling gets built until Max approves it or changes it. It's written before his reference sites arrive, so expect one revision when they do.
+Draft v1, 2026-12-01. Max approved amber and chose the 3D direction: a Blender workbench diorama (live, clickable) plus Blender-rendered stills. This is the design-plan pass from the brief's §9. No styling gets built until Max approves it or changes it. It's written before his reference sites arrive, so expect one revision when they do.
 
 ## Concept in one sentence
 
-**The page reads like a measured result:** every project leads with its number, and the hero is the router itself, not a slogan. A visitor's first action is to try Max's research.
+**A desk with one object for each project.** Click an object and the camera zooms in while a panel gives the details, leading with the number. A visitor sees all six projects at once, named, on the first screen ([[serial-position-effect]], [[hicks-law]]), and the zoom is the one memorable moment ([[von-restorff-effect]]).
 
-This follows the `frontend-design` rule that the hero should be the most characteristic thing about the subject. Max's thread is measured AI (joules per prompt, NIST scores, cents that add up), so the visual language borrows from instruments and power traces: horizontal energy bars, tabular figures, one warm signal color. It stays flat, light and quiet everywhere else ([[aesthetic-usability-effect]] gets earned through precision, not decoration).
+| Project | Object on the desk |
+|---|---|
+| TREC 2025 DRAGUN | stamped newspapers and a magnifying glass |
+| ScheduleBuild | a schedule whiteboard (one amber block) |
+| LLM router | a graphics card with a power meter |
+| Attention Galaxy | a glass orb holding a galaxy |
+| Job Digest | a mailbox, flag up, letters out |
+| Receipt splitter | a receipt spike and stacks of coins |
+
+### How it's built
+- `blender/diorama.py` builds the whole scene from primitives in the palette, then exports `public/diorama/diorama.glb` (Draco, about 235 KB) and Cycles renders: `poster.webp` (the no-WebGL fallback and loading image) and one close-up per project for the project pages. Rebuild with `blender -b --factory-startup --python blender/diorama.py` (`DIORAMA_SAMPLES` sets quality).
+- `src/workbench/scene.ts` (three.js 0.187, about 156 KB gzipped, loaded after the page) renders only when something changes, so an idle desk costs nothing. Hover lifts an object, a click tweens the camera, and `setViewOffset` keeps the object centred beside the panel (right on desktop, a bottom sheet on phones). Portrait screens view the desk from the side so it fills the height.
+- Labels are real links to `/projects/<slug>/` placed over the canvas, so keyboard, screen-reader and no-WebGL users get a plain list ([[jakobs-law]]). The URL hash deep-links a zoom (`/#llm-router`), and Back, Escape and Previous/Next all work.
+- Under `prefers-reduced-motion` the camera cuts instead of flying.
+
+### Still to do
+- The hero above the desk: name huge in the display font, then the pitch line.
+- The router toy could live in the router's panel, or on the meter (decide after seeing it).
+- Polish: bake Cycles lighting into textures for a softer look, a better receipt model, a light idle motion (galaxy stars turning) if it stays cheap.
 
 ## Palette (5 colors + dark theme)
 
@@ -26,7 +44,9 @@ The amber is the "power LED". It appears only where energy or a choice is shown,
 - **Body: Atkinson Hyperlegible Next.** It was designed for legibility, which suits a skimming recruiter on a phone. Its tabular figures handle every number, with no monospace labels.
 - Two families with about 3 weights each, under 60 KB total after subsetting to Latin.
 
-## Layout concept and wireframes
+## Layout concept and wireframes (v0, superseded where the desk replaces the cards)
+
+The desk now replaces the "Selected work" cards below. The router toy moves under the desk.
 
 **Home, desktop (1440)**
 
@@ -118,6 +138,6 @@ The risk to watch is "dashboard chrome": the router box must read as a friendly 
 
 ## Open for Max
 
-1. Light-first with dark mode following the system setting, or dark-first?
-2. Is amber right as the one signal color? Alternatives: signal red-orange `#E4572E` or electric blue `#2F6BFF`, with a cooler paper.
+1. The desk's look: the objects, the palette on the desk, how close the zoom gets.
+2. Light-first with dark mode following the system setting, or dark-first?
 3. Fonts are fine to swap once the reference sites arrive.

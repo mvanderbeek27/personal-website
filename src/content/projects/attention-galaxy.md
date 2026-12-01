@@ -1,5 +1,6 @@
 ---
 title: Attention Galaxy
+short: Attention Galaxy
 order: 4
 oneLine: A live 3D galaxy of what Bluesky and Wikipedia are talking about right now.
 role: "[TODO Max: role]"

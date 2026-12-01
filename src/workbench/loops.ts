@@ -131,6 +131,12 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
         puff.material.opacity = 0.3 * Math.sin(Math.PI * p);
       });
 
+      const now = new Date();
+      const minutes = now.getMinutes() + now.getSeconds() / 60;
+      spin('clock-minute', Z, -(minutes / 60) * Math.PI * 2);
+      spin('clock-hour', Z, -(((now.getHours() % 12) + minutes / 60) / 12) * Math.PI * 2);
+      spin('plant', X, 0.04 * Math.sin(t * 0.9));
+
       flyPlane(t);
     },
     dispose() {

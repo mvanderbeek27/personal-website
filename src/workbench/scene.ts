@@ -59,6 +59,12 @@ const PITCH_LIMIT = 0.35;
 const LOOP_FRAME_MS = 30;
 
 const UP = new Vector3(0, 1, 0);
+const WALL_NORMALS: Record<string, Vector3> = {
+  back: new Vector3(0, 0, -1),
+  front: new Vector3(0, 0, 1),
+  left: new Vector3(-1, 0, 0),
+  right: new Vector3(1, 0, 0),
+};
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -95,12 +101,12 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   sun.position.set(-4.5, 9, -3.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -6;
-  sun.shadow.camera.right = 6;
-  sun.shadow.camera.top = 6;
-  sun.shadow.camera.bottom = -6;
+  sun.shadow.camera.left = -9;
+  sun.shadow.camera.right = 9;
+  sun.shadow.camera.top = 9;
+  sun.shadow.camera.bottom = -9;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 25;
+  sun.shadow.camera.far = 30;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 4;
@@ -142,7 +148,24 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   const loops = createLoops(gltf.scene, scene);
   if (opts.reducedMotion) restPose(loops);
 
+  const surroundings = ['room', 'bench']
+    .map((name) => gltf.scene.getObjectByName(name))
+    .filter((obj): obj is Object3D => obj !== undefined);
+  for (const obj of surroundings) obj.removeFromParent();
   const sceneSphere = new Box3().setFromObject(gltf.scene).getBoundingSphere(new Sphere());
+  for (const obj of surroundings) gltf.scene.add(obj);
+
+  const walls: { obj: Object3D; normal: Vector3; plane: number }[] = [];
+  for (const [side, normal] of Object.entries(WALL_NORMALS)) {
+    const obj = gltf.scene.getObjectByName(`wall-${side}`);
+    if (!obj) continue;
+    obj.traverse((child) => {
+      if (child instanceof Mesh) child.castShadow = false;
+    });
+    const panel = obj.getObjectByName(`wall-${side}-panel`) ?? obj;
+    const center = new Box3().setFromObject(panel).getCenter(new Vector3());
+    walls.push({ obj, normal, plane: center.dot(normal) });
+  }
   const groupSpheres = new Map<string, Sphere>();
   const labelAnchors = new Map<string, Vector3>();
   for (const [slug, obj] of groups) {
@@ -230,6 +253,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       camera.clearViewOffset();
     }
     camera.updateProjectionMatrix();
+    for (const wall of walls) wall.obj.visible = camera.position.dot(wall.normal) < wall.plane;
   }
 
   const lastMatrix = new Float32Array(32);

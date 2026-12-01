@@ -291,10 +291,16 @@ const slugs = projects.map((p) => p.id);
   }
   .workbench:has(.is-3d) .wb-head {
     position: absolute;
-    top: 0;
-    left: 50%;
-    transform: translateX(-50%);
+    top: var(--space-3);
+    left: calc((100% - var(--wide-width)) / 2 + var(--space-3));
     z-index: 1;
+    width: auto;
+    max-width: min(24rem, calc(var(--wide-width) - 2 * var(--space-3)));
+    padding: var(--space-3) var(--space-4) var(--space-2);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--color-surface) 84%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 24px rgb(27 42 51 / 0.12);
     pointer-events: none;
   }
   .workbench:has(.is-3d) .wb-head h2 {
@@ -353,6 +359,7 @@ const slugs = projects.map((p) => p.id);
   }
   .is-3d .wb-canvas {
     display: block;
+    border-radius: 1.5rem;
     width: 100%;
     height: clamp(26rem, 78vh, 52rem);
     touch-action: pan-y;
@@ -499,6 +506,15 @@ const slugs = projects.map((p) => p.id);
   }
 
   @media (max-width: 767px) {
+    .workbench:has(.is-3d) .wb-head {
+      position: static;
+      width: var(--wide-width);
+      max-width: none;
+      padding: 0;
+      background: none;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
     .is-3d .wb-canvas {
       height: clamp(30rem, 82vh, 44rem);
     }

@@ -82,6 +82,13 @@ def mats():
         "steel": material("steel", PALETTE["steel"], 0.3, metal=0.8),
         "coin": material("coin", PALETTE["amber"], 0.25, metal=1.0),
         "glass": material("glass", "#EAF4F3", 0.03, transmission=1.0),
+        "floor": material("floor", "#B4BDBA", 0.9),
+        "wall": material("wall", "#E2E7E3", 0.9),
+        "wall_trim": material("wall_trim", "#C3CDC9", 0.8),
+        "wood": material("wood", "#CDB48E", 0.75),
+        "cardboard": material("cardboard", "#C49A6C", 0.85),
+        "leaf": material("leaf", "#5E9A7E", 0.6),
+        "sky": material("sky", "#E4F3F2", 0.2, emit=1.4),
     }
 
 
@@ -413,12 +420,219 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+FLOOR_Z = -3.4
+ROOM = {"left": -5.2, "right": 8.4, "back": 2.65, "front": -6.4, "top": 3.4}
+WALL_T = 0.25
+
+
+def dots(name, points, r, depth, mat, parent, axis="Y"):
+    bm = bmesh.new()
+    turn = Matrix.Rotation(math.pi / 2, 4, "X" if axis == "Y" else "Y")
+    for pt in points:
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=r, radius2=r, depth=depth,
+                              matrix=Matrix.Translation(pt) @ turn)
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    obj.parent = parent
+    return obj
+
+
+def build_bench(m):
+    bench = pivot("bench", (0, 0, 0))
+    for x in (-3.45, 3.45):
+        for y in (-2.05, 2.05):
+            box(f"bench-leg{x}{y}", (0.24, 0.24, -0.68 - FLOOR_Z), (x, y, (FLOOR_Z - 0.68) / 2), m["ink"], bench,
+                bevel=0.02)
+    box("bench-shelf", (7.2, 4.3, 0.1), (0, 0, -2.75), m["wood"], bench, bevel=0.02)
+    box("bench-toolbox", (1.1, 0.5, 0.45), (-1.9, 0.6, -2.475), m["teal"], bench, bevel=0.03)
+    box("bench-toolbox-lid", (1.12, 0.52, 0.06), (-1.9, 0.6, -2.22), m["ink"], bench, bevel=0.01)
+    box("bench-toolbox-handle", (0.5, 0.06, 0.06), (-1.9, 0.6, -2.15), m["amber"], bench, bevel=0.01)
+    box("bench-crate", (1.0, 0.9, 0.6), (1.6, -0.4, -2.4), m["cardboard"], bench, bevel=0.015)
+    box("bench-crate2", (0.8, 0.7, 0.45), (2.7, 0.7, -2.475), m["cardboard"], bench, bevel=0.015)
+    cyl("bench-can", 0.2, 0.42, (0.2, 1.1, -2.49), m["quiet"], bench, verts=20)
+
+
+def build_wall(m, room, side):
+    g = pivot(f"wall-{side}", (0, 0, 0), room)
+    left, right, back, front, top = (ROOM[k] for k in ("left", "right", "back", "front", "top"))
+    h = top - FLOOR_Z
+    zc = (top + FLOOR_Z) / 2
+    cx = (left + right) / 2
+    cy = (back + front) / 2
+    w = right - left + 2 * WALL_T
+    d = back - front + 2 * WALL_T
+    if side == "back":
+        box("wall-back-panel", (w, WALL_T, h), (cx, back + WALL_T / 2, zc), m["wall"], g, bevel=0)
+        box("wall-back-skirt", (right - left, 0.05, 0.28), (cx, back - 0.025, FLOOR_Z + 0.14), m["wall_trim"], g, bevel=0)
+    elif side == "front":
+        box("wall-front-panel", (w, WALL_T, h), (cx, front - WALL_T / 2, zc), m["wall"], g, bevel=0)
+        for i in range(9):
+            box(f"wall-front-door{i}", (4.2, 0.08, 0.42), (cx + 1.5, front + 0.04, FLOOR_Z + 0.25 + i * 0.46),
+                m["wall_trim"], g, bevel=0.01)
+    elif side == "left":
+        box("wall-left-panel", (WALL_T, d, h), (left - WALL_T / 2, cy, zc), m["wall"], g, bevel=0)
+        box("wall-left-skirt", (0.05, back - front, 0.28), (left + 0.025, cy, FLOOR_Z + 0.14), m["wall_trim"], g, bevel=0)
+    else:
+        box("wall-right-panel", (WALL_T, d, h), (right + WALL_T / 2, cy, zc), m["wall"], g, bevel=0)
+    return g
+
+
+def build_back_decor(m, g):
+    y = ROOM["back"]
+    px, pz, pw, ph = -2.7, 1.75, 3.8, 2.5
+    box("peg-board", (pw, 0.06, ph), (px, y - 0.03, pz), m["wood"], g, bevel=0.01)
+    holes = [Vector((px - pw / 2 + 0.25 + i * 0.3, y - 0.062, pz - ph / 2 + 0.2 + j * 0.3))
+             for i in range(int((pw - 0.3) / 0.3) + 1) for j in range(int((ph - 0.2) / 0.3) + 1)]
+    dots("peg-holes", holes, 0.025, 0.01, m["quiet"], g)
+    box("peg-hammer-handle", (0.09, 0.07, 0.85), (-4.15, y - 0.12, 1.65), m["wood"], g, bevel=0.02)
+    box("peg-hammer-head", (0.42, 0.13, 0.13), (-4.15, y - 0.12, 2.1), m["steel"], g, bevel=0.02)
+    box("peg-wrench", (0.08, 0.03, 0.75), (-3.7, y - 0.1, 1.7), m["steel"], g, bevel=0.01)
+    torus("peg-wrench-ring", 0.08, 0.025, (-3.7, y - 0.1, 2.12), m["steel"], g, rot=(math.pi / 2, 0, 0))
+    for i, mat in enumerate(("amber", "teal", "ink")):
+        x = -3.25 + i * 0.22
+        cyl(f"peg-driver{i}", 0.045, 0.3, (x, y - 0.12, 2.15), m[mat], g, verts=12)
+        cyl(f"peg-driver{i}-shaft", 0.012, 0.4, (x, y - 0.12, 1.8), m["steel"], g, verts=8, bevel=0)
+    torus("peg-cable", 0.26, 0.04, (-2.2, y - 0.12, 2.05), m["ink"], g, rot=(math.pi / 2, 0, 0))
+    torus("peg-cable2", 0.22, 0.04, (-2.15, y - 0.14, 2.0), m["ink"], g, rot=(math.pi / 2, 0.2, 0))
+    box("peg-ruler", (0.1, 0.02, 1.1), (-1.6, y - 0.1, 1.55), m["amber"], g, bevel=0)
+    cyl("peg-tape", 0.16, 0.12, (-1.25, y - 0.12, 2.3), m["amber"], g, rot=(math.pi / 2, 0, 0), verts=20)
+    box("peg-shelf", (1.6, 0.35, 0.06), (-3.6, y - 0.18, 0.75), m["wood"], g, bevel=0.01)
+    for i, (mat, r, hgt) in enumerate((("teal", 0.12, 0.3), ("amber", 0.1, 0.24), ("quiet", 0.13, 0.36))):
+        cyl(f"peg-jar{i}", r, hgt, (-4.1 + i * 0.45, y - 0.18, 0.78 + hgt / 2), m[mat], g, verts=16)
+
+    wx, wz, ww, wh = 2.9, 1.95, 2.8, 2.0
+    box("window-sky", (ww, 0.04, wh), (wx, y - 0.02, wz), m["sky"], g, bevel=0)
+    for name, size, loc in (
+        ("top", (ww + 0.16, 0.12, 0.12), (wx, y - 0.06, wz + wh / 2)),
+        ("bottom", (ww + 0.3, 0.22, 0.12), (wx, y - 0.11, wz - wh / 2)),
+        ("left", (0.12, 0.12, wh), (wx - ww / 2, y - 0.06, wz)),
+        ("right", (0.12, 0.12, wh), (wx + ww / 2, y - 0.06, wz)),
+        ("mid-v", (0.06, 0.08, wh), (wx, y - 0.05, wz)),
+        ("mid-h", (ww, 0.08, 0.06), (wx, y - 0.05, wz)),
+    ):
+        box(f"window-frame-{name}", size, loc, m["ink"], g, bevel=0.01)
+    cyl("window-pot", 0.12, 0.2, (wx + 0.9, y - 0.12, wz - wh / 2 + 0.16), m["amber"], g, verts=16)
+    sphere("window-succulent", 0.13, (wx + 0.9, y - 0.12, wz - wh / 2 + 0.32), m["leaf"], g, segments=12)
+
+    cx, cz = 6.4, 2.25
+    cyl("clock-face", 0.48, 0.05, (cx, y - 0.03, cz), m["paper"], g, rot=(math.pi / 2, 0, 0), verts=40, bevel=0)
+    torus("clock-rim", 0.48, 0.05, (cx, y - 0.06, cz), m["ink"], g, rot=(math.pi / 2, 0, 0))
+    ticks = [Vector((cx + 0.38 * math.cos(a), y - 0.065, cz + 0.38 * math.sin(a)))
+             for a in (k * math.pi / 6 for k in range(12))]
+    dots("clock-ticks", ticks, 0.025, 0.01, m["ink"], g)
+    hour = pivot("anim-clock-hour", (cx, y - 0.08, cz), g)
+    box("clock-hour-hand", (0.05, 0.015, 0.24), (0, 0, 0.1), m["ink"], hour, bevel=0)
+    minute = pivot("anim-clock-minute", (cx, y - 0.095, cz), g)
+    box("clock-minute-hand", (0.035, 0.015, 0.36), (0, 0, 0.16), m["amber"], minute, bevel=0)
+    sphere("clock-pin", 0.03, (cx, y - 0.11, cz), m["ink"], g, segments=10)
+
+    box("chest-body", (1.7, 0.95, 2.3), (6.3, y - 0.55, FLOOR_Z + 0.25 + 1.15), m["teal"], g, bevel=0.03)
+    for i in range(5):
+        z = FLOOR_Z + 0.55 + i * 0.42
+        box(f"chest-drawer{i}", (1.55, 0.04, 0.34), (6.3, y - 1.04, z), m["teal_light"], g, bevel=0.01)
+        box(f"chest-pull{i}", (0.6, 0.05, 0.05), (6.3, y - 1.08, z + 0.08), m["amber"], g, bevel=0.01)
+    for x in (5.6, 7.0):
+        cyl(f"chest-wheel{x}", 0.11, 0.08, (x, y - 0.55, FLOOR_Z + 0.11), m["ink"], g, rot=(math.pi / 2, 0, 0), verts=14)
+    box("chest-toolbox", (1.0, 0.5, 0.4), (6.2, y - 0.55, FLOOR_Z + 2.75), m["amber"], g, bevel=0.03)
+    box("chest-toolbox-handle", (0.5, 0.06, 0.08), (6.2, y - 0.55, FLOOR_Z + 3.0), m["ink"], g, bevel=0.01)
+
+
+def build_left_decor(m, g):
+    x = ROOM["left"]
+    sy, sw, sd = -3.9, 2.2, 0.75
+    for yy in (sy - sw / 2 + 0.05, sy + sw / 2 - 0.05):
+        for xx in (x + 0.05, x + sd - 0.05):
+            box(f"rack-post{yy}{xx}", (0.06, 0.06, 5.4), (xx, yy, FLOOR_Z + 2.7), m["steel"], g, bevel=0)
+    rnd = random.Random(11)
+    for k, z in enumerate((FLOOR_Z + 0.3, FLOOR_Z + 1.6, FLOOR_Z + 2.9, FLOOR_Z + 4.2, FLOOR_Z + 5.35)):
+        box(f"rack-shelf{k}", (sd, sw, 0.05), (x + sd / 2, sy, z), m["steel"], g, bevel=0)
+        if k == 4:
+            continue
+        yy = sy - sw / 2 + 0.2
+        while yy < sy + sw / 2 - 0.3:
+            kind = rnd.choice(("box", "box", "bin", "can"))
+            if kind == "can":
+                r = 0.16
+                cyl(f"rack-can{k}-{round(yy, 2)}", r, 0.38, (x + sd / 2, yy + r, z + 0.215), m[rnd.choice(("amber", "quiet", "teal"))], g, verts=16)
+                yy += 2 * r + 0.1
+            else:
+                bw = rnd.uniform(0.45, 0.7)
+                bh = rnd.uniform(0.4, 0.75) if kind == "box" else 0.45
+                mat = m["cardboard"] if kind == "box" else m[rnd.choice(("teal", "teal_light", "amber"))]
+                box(f"rack-{kind}{k}-{round(yy, 2)}", (sd * 0.85, bw, bh), (x + sd / 2, yy + bw / 2, z + 0.025 + bh / 2), mat, g, bevel=0.015)
+                yy += bw + 0.08
+    py, pz = 0.4, 1.7
+    box("poster-paper", (0.03, 1.5, 1.95), (x + 0.02, py, pz), m["paper"], g, bevel=0)
+    box("poster-frame", (0.02, 1.62, 2.07), (x + 0.005, py, pz), m["ink"], g, bevel=0)
+    box("poster-title", (0.01, 1.0, 0.12), (x + 0.04, py, pz + 0.72), m["ink"], g, bevel=0)
+    for i, hgt in enumerate((0.35, 0.6, 0.45, 0.9, 0.7)):
+        box(f"poster-bar{i}", (0.01, 0.18, hgt), (x + 0.04, py - 0.5 + i * 0.25, pz - 0.8 + hgt / 2),
+            m["amber"] if i == 3 else m["teal"], g, bevel=0)
+
+
+def build_floor_props(m, room):
+    plant = pivot("plant-root", (5.0, -4.1, FLOOR_Z), room)
+    cyl("plant-pot", 0.42, 0.75, (0, 0, 0.375), m["amber"], plant, verts=24, bevel=0.03)
+    cyl("plant-soil", 0.38, 0.04, (0, 0, 0.74), m["ink"], plant, verts=24, bevel=0)
+    sway = pivot("anim-plant", (0, 0, 0.75), plant)
+    rnd = random.Random(5)
+    for i in range(9):
+        a = i * 2 * math.pi / 9 + rnd.uniform(-0.2, 0.2)
+        tilt = rnd.uniform(0.3, 0.75)
+        length = rnd.uniform(1.1, 1.7)
+        direction = Vector((math.sin(tilt) * math.cos(a), math.sin(tilt) * math.sin(a), math.cos(tilt)))
+        leaf = cyl(f"plant-leaf{i}", 0.13, length, direction * (length / 2), m["leaf"], sway, verts=8, bevel=0)
+        leaf.scale = (1.0, 0.35, 1.0)
+        leaf.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+    stool = pivot("stool", (2.4, -3.6, FLOOR_Z), room)
+    cyl("stool-seat", 0.55, 0.14, (0, 0, 2.2), m["ink"], stool, verts=28, bevel=0.04)
+    cyl("stool-cushion", 0.5, 0.08, (0, 0, 2.31), m["amber"], stool, verts=28, bevel=0.03)
+    for i in range(3):
+        a = i * 2 * math.pi / 3
+        top = Vector((0.3 * math.cos(a), 0.3 * math.sin(a), 2.15))
+        foot = Vector((0.55 * math.cos(a), 0.55 * math.sin(a), 0))
+        rod(f"stool-leg{i}", foot, top, 0.045, m["steel"], stool)
+    torus("stool-ring", 0.45, 0.03, (0, 0, 0.8), m["steel"], stool)
+    for i, (x, y, w, d, h, r) in enumerate(((7.0, -2.4, 1.2, 1.0, 0.9, 0.1), (7.1, -2.35, 0.9, 0.8, 0.7, -0.15),
+                                             (6.9, -3.7, 1.0, 0.9, 0.8, 0.3))):
+        z = FLOOR_Z + h / 2 + (0.9 if i == 1 else 0)
+        box(f"floor-box{i}", (w, d, h), (x, y, z), m["cardboard"], room, rot=(0, 0, r), bevel=0.015)
+    torus("floor-cord", 0.38, 0.05, (-3.2, -3.4, FLOOR_Z + 0.05), m["ink"], room)
+    torus("floor-cord2", 0.3, 0.05, (-3.15, -3.35, FLOOR_Z + 0.12), m["ink"], room, rot=(0.1, 0.05, 0))
+    box("floor-mat", (8.2, 5.4, 0.03), (0, 0, FLOOR_Z + 0.015), m["quiet"], room, bevel=0.01)
+
+
+def build_room(m):
+    room = pivot("room", (0, 0, 0))
+    left, right, back, front = (ROOM[k] for k in ("left", "right", "back", "front"))
+    cx, cy = (left + right) / 2, (back + front) / 2
+    box("room-floor", (right - left + 2 * WALL_T, back - front + 2 * WALL_T, 0.3), (cx, cy, FLOOR_Z - 0.15),
+        m["floor"], room, bevel=0.03)
+    box("room-base", (right - left + 2 * WALL_T, back - front + 2 * WALL_T, 0.5), (cx, cy, FLOOR_Z - 0.55),
+        m["ink"], room, bevel=0.03)
+    walls = {side: build_wall(m, room, side) for side in ("back", "front", "left", "right")}
+    build_back_decor(m, walls["back"])
+    build_left_decor(m, walls["left"])
+    build_floor_props(m, room)
+    return walls
+
+
+def camera_side_walls(walls):
+    return [walls["front"], walls["right"]]
+
+
 def build():
     m = mats()
     build_desk(m)
     for slug, xy in PROJECTS:
         BUILDERS[slug](m, group(slug, xy))
     build_extras(m)
+    build_bench(m)
+    return build_room(m)
 
 
 def setup_render(scene, w, h, transparent=True):
@@ -505,12 +719,18 @@ def export_glb(path):
 def main():
     os.makedirs(OUT, exist_ok=True)
     reset()
-    build()
+    walls = build()
+    for g in walls.values():
+        for obj in g.children_recursive:
+            obj.visible_shadow = False
     scene = bpy.context.scene
     setup_lights(scene)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND)
     if "glb" in ARGS or not ARGS:
         export_glb(os.path.join(OUT, "diorama.glb"))
+    for g in camera_side_walls(walls):
+        for obj in g.children_recursive:
+            obj.hide_render = True
     if "poster" in ARGS or not ARGS:
         render_poster(scene, os.path.join(OUT, "poster.webp"))
     if "closeups" in ARGS or not ARGS:

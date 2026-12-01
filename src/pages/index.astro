@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ProjectCard from '../components/ProjectCard.astro';
+import RouterToy from '../components/RouterToy.astro';
 import { NAME, POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
@@ -20,41 +21,7 @@ const more = projects.filter((p) => !p.data.featured);
     </div>
   </section>
 
-  <section id="router-toy-section" class="router-toy" aria-labelledby="router-toy-title">
-    <h2 id="router-toy-title">Router toy</h2>
-    <div id="router-toy">
-      <p>
-        Example prompts and the model the router would pick, with measured energy per generation.
-      </p>
-      <table>
-        <caption class="meta">Static example. Energy is the measured average per generation.</caption>
-        <thead>
-          <tr>
-            <th scope="col">Prompt</th>
-            <th scope="col">Model</th>
-            <th scope="col">Energy</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>[TODO Max: easy example prompt]</td>
-            <td>qwen2.5:0.5b</td>
-            <td>72.9 J</td>
-          </tr>
-          <tr>
-            <td>[TODO Max: medium example prompt]</td>
-            <td>llama3.2:3b</td>
-            <td>221.8 J</td>
-          </tr>
-          <tr>
-            <td>[TODO Max: hard example prompt]</td>
-            <td>llama3.1:8b</td>
-            <td>486.6 J</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <RouterToy />
 
   <section id="work" aria-labelledby="work-title">
     <h2 id="work-title">Selected work</h2>

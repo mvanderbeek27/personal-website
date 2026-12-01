@@ -12,7 +12,7 @@ stack:
   - CodeCarbon
 metric: 37% less generation energy than always using the largest model
 links:
-  code: https://github.com/mk27vand/LLM_Router
+  code: https://github.com/mvanderbeek27/LLM_Router
 featured: true
 codePublic: true
 ---
@@ -42,7 +42,7 @@ Python, TF-IDF plus Ridge regression, Ollama, NVML, CodeCarbon.
 
 ## Links
 
-- Code: github.com/mk27vand/LLM_Router
+- Code: github.com/mvanderbeek27/LLM_Router
 
 ## What I'd do differently
 

@@ -1,0 +1,250 @@
+---
+import examples from '../../public/router/examples.json';
+
+const tiers = [
+  { model: 'qwen2.5:0.5b', label: 'Qwen 2.5 0.5B', energyJ: 72.9 },
+  { model: 'llama3.2:1b', label: 'Llama 3.2 1B', energyJ: 128.03 },
+  { model: 'llama3.2:3b', label: 'Llama 3.2 3B', energyJ: 221.77 },
+  { model: 'llama3.1:8b', label: 'Llama 3.1 8B', energyJ: 486.6 },
+];
+const largest = tiers[tiers.length - 1].energyJ;
+const start = examples[3];
+const startSaved = Math.round(((largest - start.energyJ) / largest) * 100);
+const chips = [examples[0], examples[2], examples[3], examples[5]];
+---
+
+<section id="router" class="router-toy" aria-labelledby="router-title">
+  <h2 id="router-title">Try my router</h2>
+  <p class="router-intro">
+    Type a prompt. My research router predicts how hard it is and sends it to the smallest model
+    that should handle it.
+  </p>
+
+  <form class="router-form" data-router-form>
+    <label for="router-input" class="visually-hidden">Prompt</label>
+    <input
+      id="router-input"
+      name="prompt"
+      type="text"
+      autocomplete="off"
+      maxlength="2000"
+      placeholder="Ask anything, e.g. explain recursion"
+      data-router-input
+    />
+    <button type="submit" class="button">Route</button>
+  </form>
+
+  <ul class="router-chips" aria-label="Example prompts">
+    {
+      chips.map((ex) => (
+        <li>
+          <button type="button" class="chip" data-router-example={ex.prompt}>
+            {ex.prompt}
+          </button>
+        </li>
+      ))
+    }
+  </ul>
+
+  <div class="router-result" aria-live="polite">
+    <p class="router-prompt" data-router-prompt>“{start.prompt}”</p>
+    <ul class="router-bars">
+      {
+        tiers.map((t, i) => (
+          <li
+            class:list={['router-bar', { chosen: i === start.tier }]}
+            data-tier={i}
+            style={`--share: ${(t.energyJ / largest).toFixed(4)}`}
+          >
+            <span class="router-bar-label">{t.label}</span>
+            <span class="router-bar-track" aria-hidden="true">
+              <span class="router-bar-fill" />
+            </span>
+            <span class="router-bar-value">{t.energyJ.toFixed(1)} J</span>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="router-summary" data-router-summary>
+      Routed to <strong>{tiers[start.tier].label}</strong>: {startSaved}% less energy than always
+      using the 8B model.
+    </p>
+  </div>
+
+  <p class="router-note meta">
+    This runs my router's real classifier (TF-IDF, 10 text features and Ridge regression) in your
+    browser, with no server or LLM call. Energy is my measured average per generation on an RTX
+    2070. The model sizes are cut at quartiles of predicted difficulty.
+    <a href="/projects/llm-router/">How it works</a>
+  </p>
+</section>
+
+<script>
+  import { loadRouter } from '../router/router.js';
+
+  type Router = ReturnType<typeof loadRouter>;
+
+  const root = document.getElementById('router');
+  const form = root?.querySelector<HTMLFormElement>('[data-router-form]');
+  const input = root?.querySelector<HTMLInputElement>('[data-router-input]');
+  const promptEl = root?.querySelector<HTMLElement>('[data-router-prompt]');
+  const summary = root?.querySelector<HTMLElement>('[data-router-summary]');
+  const bars = root ? Array.from(root.querySelectorAll<HTMLElement>('.router-bar')) : [];
+  const labels = bars.map((b) => b.querySelector('.router-bar-label')?.textContent ?? '');
+
+  let routerPromise: Promise<Router> | null = null;
+
+  function getRouter(): Promise<Router> {
+    routerPromise ??= fetch('/router/router-model.json')
+      .then((r) => {
+        if (!r.ok) throw new Error(`model ${r.status}`);
+        return r.json();
+      })
+      .then(loadRouter)
+      .catch((err) => {
+        routerPromise = null;
+        throw err;
+      });
+    return routerPromise;
+  }
+
+  async function route(prompt: string) {
+    const text = prompt.trim();
+    if (!text || !promptEl || !summary) return;
+    summary.textContent = 'Loading the router…';
+    try {
+      const router = await getRouter();
+      const r = router.score(text);
+      promptEl.textContent = `“${text}”`;
+      bars.forEach((b, i) => b.classList.toggle('chosen', i === r.tier));
+      const saved = Math.round(r.savedPct);
+      summary.replaceChildren(
+        'Routed to ',
+        Object.assign(document.createElement('strong'), { textContent: labels[r.tier] }),
+        saved > 0
+          ? `: ${saved}% less energy than always using the 8B model.`
+          : ': this one needs the largest model.',
+      );
+    } catch {
+      summary.textContent = 'The router could not load. Try again in a moment.';
+    }
+  }
+
+  input?.addEventListener('focus', () => void getRouter().catch(() => {}), { once: true });
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (input) void route(input.value);
+  });
+  root?.querySelectorAll<HTMLButtonElement>('[data-router-example]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.routerExample ?? '';
+      if (input) input.value = p;
+      void route(p);
+    });
+  });
+</script>
+
+<style>
+  .router-toy {
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
+    padding: var(--space-4);
+    margin-block: var(--space-5);
+  }
+  .router-form {
+    display: flex;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+  }
+  .router-form input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: var(--space-3);
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
+  }
+  .router-chips {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 var(--space-4);
+    display: flex;
+    gap: var(--space-2);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .chip {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    font: inherit;
+    font-size: 0.9rem;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .router-prompt {
+    font-style: italic;
+    margin-block: 0 var(--space-3);
+  }
+  .router-bars {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .router-bar {
+    display: grid;
+    grid-template-columns: 8.5rem 1fr 4.5rem;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--color-muted);
+  }
+  .router-bar-track {
+    height: 0.75rem;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .router-bar-fill {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: var(--color-border);
+    transform: scaleX(var(--share));
+    transform-origin: left;
+    border-radius: 999px;
+  }
+  .router-bar-value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .router-bar.chosen {
+    color: var(--color-fg);
+    font-weight: 700;
+  }
+  .router-bar.chosen .router-bar-fill {
+    background: var(--color-accent);
+  }
+  .router-summary {
+    margin-block: var(--space-3) 0;
+  }
+  .router-note {
+    margin-block: var(--space-3) 0;
+    font-size: 0.875rem;
+  }
+  @media (max-width: 30rem) {
+    .router-bar {
+      grid-template-columns: 6.5rem 1fr 4rem;
+      gap: var(--space-2);
+    }
+  }
+</style>

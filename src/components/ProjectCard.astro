@@ -1,0 +1,16 @@
+---
+interface Props {
+  slug: string;
+  title: string;
+  oneLine: string;
+  metric: string;
+}
+
+const { slug, title, oneLine, metric } = Astro.props;
+---
+
+<a class="card" href={`/projects/${slug}/`}>
+  <h3>{title}</h3>
+  <p>{oneLine}</p>
+  <p class="metric">{metric}</p>
+</a>

@@ -250,7 +250,10 @@ const slugs = projects.map((p) => p.id);
     }).observe(stage);
 
     stage.classList.add('is-3d');
-    if (hint) hint.textContent = 'Click anything on the desk to zoom in.';
+    if (hint) {
+      const verb = window.matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+      hint.textContent = `${verb} anything on the desk to zoom in.`;
+    }
 
     if (location.hash) {
       syncFromHash();
@@ -270,14 +273,14 @@ const slugs = projects.map((p) => p.id);
 
 <style>
   .workbench {
+    position: relative;
     width: 100dvw;
     margin-inline: calc(50% - 50dvw);
-    margin-block: var(--space-5);
+    margin-block: clamp(1.5rem, 4vw, 3rem) var(--space-5);
   }
   .wb-head {
-    max-width: var(--measure);
+    width: var(--wide-width);
     margin-inline: auto;
-    padding-inline: var(--space-3);
   }
   .wb-head h2 {
     margin-bottom: var(--space-1);
@@ -285,11 +288,21 @@ const slugs = projects.map((p) => p.id);
   .wb-hint {
     margin-top: 0;
   }
+  .workbench:has(.is-3d) .wb-head {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1;
+    pointer-events: none;
+  }
+  .workbench:has(.is-3d) .wb-head h2 {
+    margin-top: 0;
+  }
   .wb-stage {
     position: relative;
-    max-width: 90rem;
+    width: var(--wide-width);
     margin-inline: auto;
-    padding-inline: var(--space-3);
   }
   .wb-poster {
     display: block;

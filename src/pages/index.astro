@@ -7,13 +7,27 @@ import { NAME, POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 ---
 
 <BaseLayout description={POSITIONING} path="/">
-  <section aria-labelledby="hero-title">
-    <h1 id="hero-title">{NAME}</h1>
-    <p class="positioning">{POSITIONING}</p>
-    <div class="button-row">
-      <a class="button" href={RESUME}>Resume</a>
-      <a class="button" href={GITHUB}>GitHub</a>
-      <a class="button" href={`mailto:${EMAIL}`}>Email</a>
+  <section class="hero breakout" aria-labelledby="hero-title">
+    <h1 id="hero-title" class="hero-name">
+      <span>Maxwell</span>
+      <span>Vanderbeek</span>
+    </h1>
+    <div class="hero-row">
+      <p class="hero-pitch">
+        CS, math and data science at Siena. I research <strong>LLM efficiency</strong> and{' '}
+        <strong>retrieval</strong>, and I ship full products with AI.
+      </p>
+      <div class="hero-actions">
+        <div class="hero-buttons">
+          <a class="button" href={RESUME}>Resume</a>
+          <a class="button button-quiet" href={GITHUB}>GitHub</a>
+          <a class="button button-quiet" href={`mailto:${EMAIL}`}>Email</a>
+        </div>
+        <p class="hero-status">
+          <span class="hero-led" aria-hidden="true"></span>
+          Graduating May 2027, open to new-grad roles
+        </p>
+      </div>
     </div>
   </section>
 
@@ -52,3 +66,74 @@ import { NAME, POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
     </ul>
   </section>
 </BaseLayout>
+
+<style>
+  .hero {
+    padding-block: clamp(1rem, 3.5vw, 3rem) 0;
+  }
+  .hero-name {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    font-size: clamp(3.4rem, 9.5vw, 8.75rem);
+    font-weight: 800;
+    line-height: 0.86;
+    letter-spacing: -0.045em;
+    text-wrap: nowrap;
+  }
+  .hero-name span:last-child {
+    padding-left: 0.04em;
+  }
+  .hero-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: var(--space-4) clamp(2rem, 6vw, 6rem);
+    align-items: end;
+    margin-top: clamp(1rem, 2.2vw, 2rem);
+  }
+  .hero-pitch {
+    margin: 0;
+    max-width: 30ch;
+    font-family: var(--font-display);
+    font-size: clamp(1.3rem, 2.5vw, 2.15rem);
+    font-weight: 300;
+    line-height: 1.22;
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+  }
+  .hero-pitch strong {
+    font-weight: 650;
+  }
+  .hero-actions {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+  }
+  .hero-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .hero-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.95rem;
+  }
+  .hero-led {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--color-signal);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-signal) 25%, transparent);
+    flex: none;
+  }
+  @media (max-width: 767px) {
+    .hero-row {
+      grid-template-columns: 1fr;
+      align-items: start;
+    }
+  }
+</style>

@@ -27,6 +27,19 @@ const PUFFS = 3;
 const PLANE_CENTER = new Vector3(0, 2.05, 0.1);
 const PLANE_RADIUS = { x: 3.3, z: 2.0 };
 const PLANE_PERIOD = 18;
+const WALKERS = [
+  { name: 'sheep', legs: 4, speed: 0.55, stride: 7, swing: 0.5, bob: 0.025 },
+  { name: 'chicken', legs: 2, speed: 0.8, stride: 14, swing: 0.7, bob: 0.04 },
+];
+const WALK_HALF_SPAN = 2.6;
+const FIRST_VISIT = { min: 4, spread: 8 };
+const LATER_VISIT = { min: 25, spread: 35 };
+
+interface Walk {
+  walker: (typeof WALKERS)[number] & { obj: Object3D };
+  start: number;
+  direction: 1 | -1;
+}
 
 function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -67,6 +80,16 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
     }
   }
 
+  const walkers = WALKERS.flatMap((walker) => {
+    const rig = rigs.get(walker.name);
+    if (!rig) return [];
+    rig.obj.visible = false;
+    return [{ ...walker, obj: rig.obj }];
+  });
+  let walk: Walk | null = null;
+  let nextVisit = -1;
+  let lastTime = 0;
+
   const turn = new Quaternion();
 
   function spin(name: string, axis: Vector3, angle: number) {
@@ -79,6 +102,44 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
     const rig = rigs.get(name);
     if (!rig) return;
     rig.obj.position.set(rig.position.x + x, rig.position.y + y, rig.position.z + z);
+  }
+
+  function visitAt(t: number, wait: { min: number; spread: number }) {
+    return t + wait.min + Math.random() * wait.spread;
+  }
+
+  function stroll(t: number) {
+    if (t < lastTime || nextVisit < 0) {
+      if (walk) walk.walker.obj.visible = false;
+      walk = null;
+      nextVisit = visitAt(t, FIRST_VISIT);
+    }
+    lastTime = t;
+    if (!walk && walkers.length > 0 && t >= nextVisit) {
+      walk = {
+        walker: walkers[Math.floor(Math.random() * walkers.length)],
+        start: t,
+        direction: Math.random() < 0.5 ? 1 : -1,
+      };
+    }
+    if (!walk) return;
+    const { walker, start, direction } = walk;
+    const elapsed = t - start;
+    const travelled = elapsed * walker.speed;
+    if (travelled > 2 * WALK_HALF_SPAN) {
+      walker.obj.visible = false;
+      walk = null;
+      nextVisit = visitAt(t, LATER_VISIT);
+      return;
+    }
+    walker.obj.visible = true;
+    const step = elapsed * walker.stride;
+    shift(walker.name, direction * (travelled - WALK_HALF_SPAN), walker.bob * Math.abs(Math.sin(step)), 0);
+    spin(walker.name, Y, direction === 1 ? 0 : Math.PI);
+    for (let i = 0; i < walker.legs; i++) {
+      const diagonalPartner = i % 2 !== Math.floor(i / 2);
+      spin(`${walker.name}-leg${i}`, Z, walker.swing * Math.sin(step + (diagonalPartner ? Math.PI : 0)));
+    }
   }
 
   function flyPlane(t: number) {
@@ -138,6 +199,7 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
       spin('plant', X, 0.04 * Math.sin(t * 0.9));
 
       flyPlane(t);
+      stroll(t);
     },
     dispose() {
       if (plane) plane.removeFromParent();

@@ -89,6 +89,12 @@ def mats():
         "cardboard": material("cardboard", "#C49A6C", 0.85),
         "leaf": material("leaf", "#5E9A7E", 0.6),
         "sky": material("sky", "#E4F3F2", 0.2, emit=1.4),
+        "grass": material("grass", "#9DC394", 0.9),
+        "grass_far": material("grass_far", "#7FAE8C", 0.9),
+        "dirt": material("dirt", "#D8C49C", 0.95),
+        "wool": material("wool", "#F7F5EE", 1.0),
+        "cloud": material("cloud", "#FFFFFF", 1.0, emit=0.6),
+        "sun_disc": material("sun_disc", "#FFE7A8", 0.5, emit=2.0),
     }
 
 
@@ -423,6 +429,9 @@ def reset():
 FLOOR_Z = -3.4
 ROOM = {"left": -5.2, "right": 8.4, "back": 2.65, "front": -6.4, "top": 3.4}
 WALL_T = 0.25
+WINDOW = {"x": 2.9, "z": 1.95, "w": 2.8, "h": 2.0}
+OUTSIDE = {"depth": 4.0, "ground": -0.1, "left": -3.4, "right": 6.6}
+WALK_DEPTH = 3.0
 
 
 def dots(name, points, r, depth, mat, parent, axis="Y"):
@@ -466,7 +475,7 @@ def build_wall(m, room, side):
     w = right - left + 2 * WALL_T
     d = back - front + 2 * WALL_T
     if side == "back":
-        box("wall-back-panel", (w, WALL_T, h), (cx, back + WALL_T / 2, zc), m["wall"], g, bevel=0)
+        build_back_panel(m, g, w, h)
         box("wall-back-skirt", (right - left, 0.05, 0.28), (cx, back - 0.025, FLOOR_Z + 0.14), m["wall_trim"], g, bevel=0)
     elif side == "front":
         box("wall-front-panel", (w, WALL_T, h), (cx, front - WALL_T / 2, zc), m["wall"], g, bevel=0)
@@ -479,6 +488,108 @@ def build_wall(m, room, side):
     else:
         box("wall-right-panel", (WALL_T, d, h), (right + WALL_T / 2, cy, zc), m["wall"], g, bevel=0)
     return g
+
+
+def build_back_panel(m, g, w, h):
+    y = ROOM["back"] + WALL_T / 2
+    x0, x1 = ROOM["left"] - WALL_T, ROOM["right"] + WALL_T
+    wl, wr = WINDOW["x"] - WINDOW["w"] / 2, WINDOW["x"] + WINDOW["w"] / 2
+    wb, wt = WINDOW["z"] - WINDOW["h"] / 2, WINDOW["z"] + WINDOW["h"] / 2
+    top = ROOM["top"]
+    box("wall-back-panel", (wl - x0, WALL_T, h), ((x0 + wl) / 2, y, (top + FLOOR_Z) / 2), m["wall"], g, bevel=0)
+    box("wall-back-panel-right", (x1 - wr, WALL_T, h), ((wr + x1) / 2, y, (top + FLOOR_Z) / 2), m["wall"], g, bevel=0)
+    box("wall-back-panel-below", (wr - wl, WALL_T, wb - FLOOR_Z), (WINDOW["x"], y, (wb + FLOOR_Z) / 2), m["wall"], g,
+        bevel=0)
+    box("wall-back-panel-above", (wr - wl, WALL_T, top - wt), (WINDOW["x"], y, (top + wt) / 2), m["wall"], g, bevel=0)
+
+
+def build_outside(m, g):
+    out = pivot("outside", (0, 0, 0), g)
+    y0 = ROOM["back"] + WALL_T
+    depth, ground, left, right = (OUTSIDE[k] for k in ("depth", "ground", "left", "right"))
+    y1 = y0 + depth
+    cx = (left + right) / 2
+    width = right - left
+    top = ROOM["top"] - 0.1
+    box("outside-ground", (width, depth, 0.2), (cx, (y0 + y1) / 2, ground - 0.1), m["grass"], out, bevel=0)
+    box("outside-sky", (width, 0.1, top - ground), (cx, y1 + 0.05, (top + ground) / 2), m["sky"], out, bevel=0)
+    for name, x in (("left", left - 0.05), ("right", right + 0.05)):
+        box(f"outside-side-{name}", (0.1, depth, top - ground), (x, (y0 + y1) / 2, (top + ground) / 2), m["sky"], out,
+            bevel=0)
+    box("outside-lid", (width + 0.2, depth + 0.2, 0.1), (cx, (y0 + y1) / 2, top + 0.05), m["wall"], out, bevel=0)
+    walk_y = y0 + WALK_DEPTH
+    box("outside-path", (width, 0.7, 0.02), (cx, walk_y, ground + 0.01), m["dirt"], out, bevel=0)
+
+    rnd = random.Random(3)
+    for i in range(7):
+        x = left + 0.4 + i * (width - 0.8) / 6
+        r = rnd.uniform(1.2, 1.9)
+        hill = sphere(f"outside-hill{i}", r, (x, y1 - 0.05, ground - r * 0.55), m["grass_far"], out, segments=20)
+        hill.scale = (1.4, 0.12, 1.0)
+    for i, (x, s) in enumerate(((-2.4, 1.0), (-1.6, 0.8), (3.9, 1.1), (5.5, 0.9))):
+        dy = y1 - 0.45
+        cyl(f"outside-trunk{i}", 0.07 * s, 0.6 * s, (x, dy, ground + 0.3 * s), m["wood"], out, verts=10, bevel=0)
+        sphere(f"outside-crown{i}", 0.42 * s, (x, dy, ground + 0.8 * s), m["leaf"], out, segments=14)
+    barn = pivot("outside-barn", (1.0, y1 - 0.5, ground), out)
+    barn.scale = (0.6, 0.6, 0.6)
+    box("barn-body", (1.3, 0.8, 0.85), (0, 0, 0.425), m["teal"], barn, bevel=0.02)
+    for sgn in (-1, 1):
+        box(f"barn-roof{sgn}", (0.82, 0.9, 0.08), (sgn * 0.33, 0, 1.03), m["ink"], barn, rot=(0, sgn * 0.62, 0),
+            bevel=0.01)
+    box("barn-door", (0.42, 0.04, 0.55), (0, -0.41, 0.275), m["amber"], barn, bevel=0.01)
+    for i in range(9):
+        x = left + 0.3 + i * (width - 0.6) / 8
+        box(f"outside-post{i}", (0.07, 0.07, 0.42), (x, walk_y + 0.4, ground + 0.21), m["wood"], out, bevel=0.01)
+    for z in (0.16, 0.33):
+        box(f"outside-rail{z}", (width - 0.5, 0.04, 0.05), (cx, walk_y + 0.4, ground + z), m["wood"], out, bevel=0)
+    sphere("outside-sun", 0.32, (right - 1.4, y1 - 0.02, ground + 1.35), m["sun_disc"], out, segments=20)
+    for i, (x, z) in enumerate(((-1.6, 0.9), (0.9, 1.3), (3.2, 1.0), (-0.4, 1.5), (4.6, 1.2))):
+        for j in range(3):
+            puff = sphere(f"outside-cloud{i}-{j}", 0.22 + 0.06 * (j == 1), (x + (j - 1) * 0.28, y1 - 0.1, ground + z + 0.06 * (j == 1)),
+                          m["cloud"], out, segments=12)
+            puff.scale = (1.0, 0.3, 0.8)
+    build_sheep(m, out, walk_y, ground)
+    build_chicken(m, out, walk_y, ground)
+
+
+def walk_x():
+    return WINDOW["x"] - 0.25 * (WALK_DEPTH + WALL_T)
+
+
+def build_sheep(m, parent, y, ground):
+    sheep = pivot("anim-sheep", (walk_x(), y, ground), parent)
+    rnd = random.Random(8)
+    for i in range(9):
+        loc = (rnd.uniform(-0.25, 0.25), rnd.uniform(-0.14, 0.14), 0.52 + rnd.uniform(-0.08, 0.1))
+        sphere(f"sheep-wool{i}", rnd.uniform(0.2, 0.26), loc, m["wool"], sheep, segments=14)
+    head = sphere("sheep-head", 0.15, (0.42, 0, 0.62), m["ink"], sheep, segments=14)
+    head.scale = (1.25, 0.9, 0.95)
+    for sgn in (-1, 1):
+        ear = sphere(f"sheep-ear{sgn}", 0.06, (0.36, sgn * 0.15, 0.7), m["ink"], sheep, segments=8)
+        ear.scale = (0.6, 1.6, 0.5)
+        sphere(f"sheep-eye{sgn}", 0.025, (0.55, sgn * 0.07, 0.67), m["paper"], sheep, segments=8)
+    sphere("sheep-tuft", 0.1, (0.38, 0, 0.76), m["wool"], sheep, segments=10)
+    for i, (x, sy) in enumerate(((0.2, -1), (0.2, 1), (-0.2, -1), (-0.2, 1))):
+        leg = pivot(f"anim-sheep-leg{i}", (x, sy * 0.1, 0.36), sheep)
+        cyl(f"sheep-leg{i}", 0.045, 0.36, (0, 0, -0.18), m["ink"], leg, verts=8, bevel=0)
+
+
+def build_chicken(m, parent, y, ground):
+    hen = pivot("anim-chicken", (walk_x(), y + 0.1, ground), parent)
+    hen.scale = (1.4, 1.4, 1.4)
+    body = sphere("chicken-body", 0.2, (0, 0, 0.36), m["wool"], hen, segments=16)
+    body.scale = (1.25, 0.95, 1.0)
+    tail = sphere("chicken-tail", 0.12, (-0.24, 0, 0.5), m["wool"], hen, segments=12)
+    tail.scale = (0.7, 0.6, 1.2)
+    sphere("chicken-head", 0.11, (0.22, 0, 0.62), m["wool"], hen, segments=14)
+    box("chicken-beak", (0.09, 0.05, 0.04), (0.34, 0, 0.61), m["amber"], hen, bevel=0.01)
+    box("chicken-comb", (0.12, 0.03, 0.07), (0.22, 0, 0.74), m["amber"], hen, bevel=0.01)
+    for sgn in (-1, 1):
+        sphere(f"chicken-eye{sgn}", 0.018, (0.29, sgn * 0.075, 0.65), m["ink"], hen, segments=8)
+    for i, sy in enumerate((-1, 1)):
+        leg = pivot(f"anim-chicken-leg{i}", (0, sy * 0.07, 0.2), hen)
+        cyl(f"chicken-leg{i}", 0.018, 0.2, (0, 0, -0.1), m["amber"], leg, verts=6, bevel=0)
+        box(f"chicken-foot{i}", (0.09, 0.05, 0.015), (0.03, 0, -0.2), m["amber"], leg, bevel=0)
 
 
 def build_back_decor(m, g):
@@ -504,8 +615,8 @@ def build_back_decor(m, g):
     for i, (mat, r, hgt) in enumerate((("teal", 0.12, 0.3), ("amber", 0.1, 0.24), ("quiet", 0.13, 0.36))):
         cyl(f"peg-jar{i}", r, hgt, (-4.1 + i * 0.45, y - 0.18, 0.78 + hgt / 2), m[mat], g, verts=16)
 
-    wx, wz, ww, wh = 2.9, 1.95, 2.8, 2.0
-    box("window-sky", (ww, 0.04, wh), (wx, y - 0.02, wz), m["sky"], g, bevel=0)
+    wx, wz, ww, wh = WINDOW["x"], WINDOW["z"], WINDOW["w"], WINDOW["h"]
+    build_outside(m, g)
     for name, size, loc in (
         ("top", (ww + 0.16, 0.12, 0.12), (wx, y - 0.06, wz + wh / 2)),
         ("bottom", (ww + 0.3, 0.22, 0.12), (wx, y - 0.11, wz - wh / 2)),
@@ -731,6 +842,8 @@ def main():
     for g in camera_side_walls(walls):
         for obj in g.children_recursive:
             obj.hide_render = True
+    for obj in [bpy.data.objects["anim-chicken"], *bpy.data.objects["anim-chicken"].children_recursive]:
+        obj.hide_render = True
     if "poster" in ARGS or not ARGS:
         render_poster(scene, os.path.join(OUT, "poster.webp"))
     if "closeups" in ARGS or not ARGS:

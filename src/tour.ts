@@ -1,8 +1,9 @@
-import type { ViewSpec, Workbench } from './workbench/scene';
+import type { TourInset, ViewSpec, Workbench } from './workbench/scene';
 import { placeLabels, type LabelBounds, type LabelPositions } from './workbench/labels';
 
 const WIDE_LAYOUT = '(min-width: 900px), (min-width: 560px) and (orientation: landscape)';
 const CARD_GAP_PX = 32;
+const NO_INSET: TourInset = { left: 0, top: 0, bottom: 0 };
 const SHORT_SCREEN_PX = 600;
 const PHONE_CARD_SHARE = 0.45;
 const PHONE_CARD_MAX_SHARE = 0.6;
@@ -89,13 +90,35 @@ export function mountTour() {
 
   function openPanel(key: string) {
     const panel = document.getElementById(key);
-    if (panel instanceof HTMLDialogElement && !panel.open) panel.showModal();
+    if (!(panel instanceof HTMLDialogElement) || panel.open) return;
+    document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
+    panel.showModal();
+    zoomToOpenProject();
+  }
+
+  function zoomToOpenProject() {
+    const panel = document.querySelector<HTMLDialogElement>('dialog[data-project][open]');
+    if (!panel) return;
+    const card = { right: panel.offsetLeft + panel.offsetWidth, height: panel.offsetHeight };
+    workbench?.focus(panel.dataset.project!, insetFor(card));
+  }
+
+  for (const panel of document.querySelectorAll<HTMLDialogElement>('dialog[data-project]')) {
+    panel.addEventListener('close', () => {
+      if (!document.querySelector('dialog[data-project][open]')) workbench?.focus(null, NO_INSET);
+    });
   }
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
     const opener = target.closest<HTMLElement>('[data-open]');
     if (opener) return openPanel(opener.dataset.open!);
+    const project = target.closest<HTMLAnchorElement>('a[data-tour-label]');
+    if (project && workbench) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      return openPanel(`project-${project.dataset.tourLabel}`);
+    }
     const panel = target.closest('dialog');
     if (!panel) return;
     const box = panel.getBoundingClientRect();
@@ -108,7 +131,7 @@ export function mountTour() {
   const wide = matchMedia(WIDE_LAYOUT);
   const headerHeight = () => document.querySelector<HTMLElement>('.site-header')?.offsetHeight ?? 0;
 
-  function insetFor(card: DOMRect | undefined) {
+  function insetFor(card: { right: number; height: number } | undefined): TourInset {
     if (wide.matches) return { left: card ? card.right + CARD_GAP_PX : 0, top: 0, bottom: 0 };
     const cardSpace = Math.min((card?.height ?? 0) + CARD_GAP_PX, innerHeight * PHONE_CARD_MAX_SHARE);
     return { left: 0, top: headerHeight(), bottom: Math.max(cardSpace, innerHeight * PHONE_CARD_SHARE) };
@@ -209,6 +232,7 @@ export function mountTour() {
   );
   if (hasScrollEnd) addEventListener('scrollend', () => settleIn(SETTLE_DELAY_MS));
   addEventListener('resize', () => {
+    zoomToOpenProject();
     workbench?.resize();
     queue();
   });
@@ -221,8 +245,7 @@ export function mountTour() {
       };
       scene.handlers.onPick = (key) => {
         if (!key) return;
-        if (key.startsWith('item-')) openPanel(key);
-        else location.href = `/projects/${key}/`;
+        openPanel(key.startsWith('item-') ? key : `project-${key}`);
       };
       scene.handlers.onFrame = (positions) => {
         lastPositions = positions;

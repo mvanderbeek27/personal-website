@@ -57,7 +57,7 @@ export interface ArrivalCamera {
 }
 
 export interface Workbench {
-  focus(slug: string | null, inset: { right: number; bottom: number }): void;
+  focus(slug: string | null, inset: TourInset): void;
   follow(a: ViewSpec, b: ViewSpec, t: number, inset: TourInset): void;
   arrive(layout: SheetLayout, measure: () => ArrivalCamera): Promise<() => void>;
   resize(): void;
@@ -78,6 +78,7 @@ const SHORT_STAGE_PX = 600;
 const VIEW_DIR = new Vector3(0.62, 0.78, 1.0).normalize();
 const PORTRAIT_DIR = new Vector3(1.0, 1.35, 0.42).normalize();
 const FOV = 30;
+const FOCUS_PADDING = 1.3;
 const TWEEN_MS = 750;
 const LIFT = 0.07;
 const ITEM_LIFTS: [string, Vector3][] = [
@@ -246,7 +247,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   let lastRender = 0;
   let liftsMoving = false;
   const highlighted = new Set<string>();
-  let currentInset = { right: 0, bottom: 0 };
+  let focusInset: TourInset = { left: 0, top: 0, bottom: 0 };
 
   function overviewView(): View {
     const portrait = width / height < 0.9;
@@ -259,17 +260,9 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     };
   }
 
-  function focusView(slug: string, inset: { right: number; bottom: number }): View {
-    const sphere = groupSpheres.get(slug)!;
-    const visibleW = Math.max(1, width - inset.right);
-    const visibleH = Math.max(1, height - inset.bottom);
-    return {
-      dir: VIEW_DIR.clone(),
-      target: sphere.center.clone(),
-      distance: fitDistance(sphere, visibleW / visibleH, 1.3) / Math.max(0.4, visibleH / height),
-      offsetX: inset.right / 2,
-      offsetY: inset.bottom / 2,
-    };
+  function targetView(): View {
+    if (focused) return framed(groupSpheres.get(focused)!, VIEW_DIR.clone(), FOCUS_PADDING, focusInset);
+    return followTarget() ?? overviewView();
   }
 
   function boundsOf(names: string[]): Sphere | null {
@@ -402,7 +395,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     dir.y += pitch * sway;
     dir.y = Math.max(0.15, dir.y);
     dir.normalize();
-    if (!focused && !dragging) {
+    if (!dragging) {
       dir.x += parallax.x * 0.05 * sway;
       dir.y += parallax.y * 0.03 * sway;
       dir.normalize();
@@ -562,7 +555,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     height = nextHeight;
     renderer.setSize(width, height, false);
     lastMatrix.fill(0);
-    to = followTarget() ?? (focused ? focusView(focused, currentInset) : overviewView());
+    to = targetView();
     current = to;
     tweenDuration = 0;
     request();
@@ -681,14 +674,14 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   return {
     focus(slug, inset) {
       focused = slug && groups.has(slug) ? slug : null;
-      currentInset = inset;
-      if (focused) {
+      focusInset = inset;
+      if (focused && hovered) {
         hovered = null;
         canvas.style.cursor = 'grab';
-        parallax.set(0, 0);
+        opts.onHover(null);
       }
       from = current;
-      to = focused ? focusView(focused, inset) : overviewView();
+      to = targetView();
       tweenStart = performance.now();
       tweenDuration = opts.reducedMotion ? 0 : TWEEN_MS;
       if (!tweenDuration) current = to;
@@ -697,7 +690,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     follow(a, b, t, inset) {
       const first = following === null;
       following = { a, b, t, inset };
-      to = followTarget()!;
+      to = targetView();
       if (first || holding()) current = to;
       followMoving = true;
       request();

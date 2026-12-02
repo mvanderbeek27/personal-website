@@ -192,6 +192,42 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
     </div>
   </section>
 
+  {
+    projects.map((p, i) => {
+      const previous = projects[(i + projects.length - 1) % projects.length];
+      const next = projects[(i + 1) % projects.length];
+      return (
+        <dialog
+          class="tour-panel tour-panel-project"
+          id={`project-${p.id}`}
+          data-project={p.id}
+          aria-labelledby={`project-${p.id}-title`}
+        >
+          <button type="button" class="panel-close" data-close aria-label="Close">×</button>
+          <p class="project-metric">{p.data.metric}</p>
+          <h2 id={`project-${p.id}-title`}>{p.data.title}</h2>
+          <p>{p.data.oneLine}</p>
+          <dl class="project-facts">
+            <div><dt>Role</dt><dd>{p.data.role}</dd></div>
+            <div><dt>When</dt><dd>{p.data.dates}</dd></div>
+            <div><dt>Stack</dt><dd>{p.data.stack.join(', ')}</dd></div>
+          </dl>
+          <p class="panel-links">
+            <a class="button" href={`/projects/${p.id}/`}>Read the case study</a>
+            {p.data.links.demo && <a class="button button-quiet" href={p.data.links.demo}>Demo</a>}
+            {p.data.links.site && <a class="button button-quiet" href={p.data.links.site}>Website</a>}
+            {p.data.links.code && <a class="button button-quiet" href={p.data.links.code}>Code</a>}
+            {p.data.links.paper && <a class="button button-quiet" href={p.data.links.paper}>Paper (PDF)</a>}
+          </p>
+          <nav class="project-steps" aria-label="Other projects">
+            <button type="button" data-open={`project-${previous.id}`}>← {previous.data.short}</button>
+            <button type="button" data-open={`project-${next.id}`}>{next.data.short} →</button>
+          </nav>
+        </dialog>
+      );
+    })
+  }
+
   <dialog class="tour-panel" id="item-book-trec" aria-labelledby="panel-trec-title">
     <button type="button" class="panel-close" data-close aria-label="Close">×</button>
     <p class="meta">Paper · TREC 2025, NIST</p>
@@ -507,6 +543,71 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
     gap: var(--space-2);
     margin-bottom: 0;
   }
+  .tour-panel-project {
+    width: min(30rem, 42vw);
+    margin: auto auto auto calc((100% - var(--wide-width)) / 2);
+  }
+  .tour-panel-project::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+  }
+  :global(html:has(.tour-panel-project[open])) .tour-labels,
+  :global(html:has(.tour-panel-project[open])) .tour-stop {
+    visibility: hidden;
+    opacity: 0;
+  }
+  .project-metric {
+    margin: 0 3rem 0 0;
+    padding-bottom: var(--space-2);
+    border-bottom: 4px solid var(--color-signal);
+    font-family: var(--font-display);
+    font-size: clamp(1.35rem, 2vw, 1.75rem);
+    font-weight: 800;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+  .tour-panel-project h2 {
+    margin-top: var(--space-3);
+    font-size: 1.25rem;
+  }
+  .project-facts {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    font-size: 0.95rem;
+  }
+  .project-facts div {
+    display: grid;
+    grid-template-columns: 4rem 1fr;
+    gap: var(--space-2);
+  }
+  .project-facts dt {
+    color: var(--color-muted);
+  }
+  .project-facts dd {
+    margin: 0;
+  }
+  .project-steps {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+  .project-steps button {
+    min-height: 44px;
+    padding: var(--space-2) 0 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-link);
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    cursor: pointer;
+  }
+  .project-steps button:last-child {
+    text-align: end;
+  }
   .tour-panel-photo {
     width: min(62rem, calc(100vw - 2rem));
     padding: var(--space-3);
@@ -609,6 +710,12 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
     }
     .tour-card-small {
       align-self: flex-end;
+    }
+    .tour-panel-project {
+      width: calc(100vw - 2rem);
+      max-height: 55svh;
+      margin: auto auto 1rem;
+      padding: var(--space-3);
     }
   }
 </style>

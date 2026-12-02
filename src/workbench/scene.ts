@@ -1,9 +1,11 @@
 import {
   Box3,
+  BufferAttribute,
   Color,
   DirectionalLight,
   HemisphereLight,
   Mesh,
+  MeshStandardMaterial,
   NeutralToneMapping,
   Object3D,
   PCFShadowMap,
@@ -13,6 +15,7 @@ import {
   Scene,
   Sphere,
   SRGBColorSpace,
+  TextureLoader,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -26,6 +29,7 @@ export interface WorkbenchOptions {
   canvas: HTMLCanvasElement;
   modelUrl: string;
   slugs: string[];
+  photos?: Record<string, string>;
   reducedMotion: boolean;
   onHover: (slug: string | null) => void;
   onPick: (slug: string | null) => void;
@@ -33,8 +37,19 @@ export interface WorkbenchOptions {
   onLost: () => void;
 }
 
+export type ViewSpec =
+  | { kind: 'overview' }
+  | { kind: 'room' }
+  | { kind: 'objects'; names: string[]; dir?: [number, number, number]; padding?: number };
+
+export interface TourInset {
+  left: number;
+  bottom: number;
+}
+
 export interface Workbench {
   focus(slug: string | null, inset: { right: number; bottom: number }): void;
+  follow(a: ViewSpec, b: ViewSpec, t: number, inset: TourInset): void;
   resize(): void;
   dispose(): void;
 }
@@ -52,11 +67,17 @@ const PORTRAIT_DIR = new Vector3(1.0, 1.35, 0.42).normalize();
 const FOV = 30;
 const TWEEN_MS = 750;
 const LIFT = 0.07;
+const ITEM_LIFTS: [string, Vector3][] = [
+  ['item-book-', new Vector3(0.14, 0, 0)],
+  ['item-photo-', new Vector3(0.06, 0, 0)],
+  ['item-', new Vector3(0, 0.06, 0)],
+];
 const DRAG_START_PX = 6;
 const YAW_PER_PX = 0.005;
 const PITCH_PER_PX = 0.004;
 const PITCH_LIMIT = 0.35;
 const LOOP_FRAME_MS = 30;
+const FOLLOW_RATE = 7;
 
 const UP = new Vector3(0, 1, 0);
 const WALL_NORMALS: Record<string, Vector3> = {
@@ -128,22 +149,32 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   scene.add(gltf.scene);
 
   const groups = new Map<string, Object3D>();
-  const rest = new Map<string, number>();
+  const rest = new Map<string, Vector3>();
+  const liftDirs = new Map<string, Vector3>();
   const pickables: Object3D[] = [];
   gltf.scene.traverse((obj) => {
     if (obj instanceof Mesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
     }
-    if (obj.name.startsWith('proj-')) {
-      const slug = obj.name.slice(5);
-      if (opts.slugs.includes(slug)) {
-        groups.set(slug, obj);
-        rest.set(slug, obj.position.y);
-        pickables.push(obj);
-      }
+    const key = pickKey(obj.name);
+    if (key) {
+      groups.set(key, obj);
+      rest.set(key, obj.position.clone());
+      liftDirs.set(key, liftDirFor(key));
+      pickables.push(obj);
     }
   });
+
+  function pickKey(name: string): string | null {
+    if (name.startsWith('proj-')) return opts.slugs.includes(name.slice(5)) ? name.slice(5) : null;
+    return name.startsWith('item-') ? name : null;
+  }
+
+  function liftDirFor(key: string): Vector3 {
+    if (!key.startsWith('item-')) return new Vector3(0, LIFT, 0);
+    return ITEM_LIFTS.find(([prefix]) => key.startsWith(prefix))![1].clone();
+  }
 
   const loops = createLoops(gltf.scene, scene);
   if (opts.reducedMotion) restPose(loops);
@@ -173,7 +204,8 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     const box = new Box3().setFromObject(obj);
     groupSpheres.set(slug, box.getBoundingSphere(new Sphere()));
     const center = box.getCenter(new Vector3());
-    labelAnchors.set(slug, new Vector3(center.x, box.max.y + 0.18, center.z));
+    const anchorY = slug.startsWith('item-photo-') ? box.min.y + 0.22 : box.max.y + 0.18;
+    labelAnchors.set(slug, new Vector3(center.x, anchorY, center.z));
   }
 
   let width = 1;
@@ -214,6 +246,77 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       offsetX: inset.right / 2,
       offsetY: inset.bottom / 2,
     };
+  }
+
+  function boundsOf(names: string[]): Sphere | null {
+    const box = new Box3();
+    scene.traverse((obj) => {
+      if (names.some((name) => obj.name === name || obj.name.startsWith(`${name}-`))) box.expandByObject(obj);
+    });
+    return box.isEmpty() ? null : box.getBoundingSphere(new Sphere());
+  }
+
+  const roomSphere = (() => {
+    const room = scene.getObjectByName('room');
+    if (!room) return sceneSphere;
+    const box = new Box3();
+    room.updateWorldMatrix(true, true);
+    room.traverse((obj) => {
+      if (obj instanceof Mesh && !isOutdoors(obj)) box.expandByObject(obj, true);
+    });
+    return box.getBoundingSphere(new Sphere());
+  })();
+
+  function isOutdoors(obj: Object3D): boolean {
+    for (let node: Object3D | null = obj; node; node = node.parent) if (node.name === 'outside') return true;
+    return false;
+  }
+
+  const specSpheres = new Map<string, Sphere | null>();
+
+  function framed(sphere: Sphere, dir: Vector3, padding: number, inset: TourInset): View {
+    const visibleW = Math.max(1, width - inset.left);
+    const visibleH = Math.max(1, height - inset.bottom);
+    return {
+      dir,
+      target: sphere.center.clone(),
+      distance: fitDistance(sphere, visibleW / visibleH, padding) / Math.max(0.4, visibleH / height),
+      offsetX: -inset.left / 2,
+      offsetY: inset.bottom / 2,
+    };
+  }
+
+  function resolve(spec: ViewSpec, inset: TourInset): View {
+    if (spec.kind === 'overview') return overviewView();
+    if (spec.kind === 'room') {
+      const portrait = width / height < 0.9;
+      return framed(roomSphere, (portrait ? PORTRAIT_DIR : VIEW_DIR).clone(), portrait ? 0.5 : 0.62, inset);
+    }
+    const key = spec.names.join('|');
+    if (!specSpheres.has(key)) specSpheres.set(key, boundsOf(spec.names));
+    const sphere = specSpheres.get(key);
+    if (!sphere) return overviewView();
+    const dir = spec.dir ? new Vector3(...spec.dir).normalize() : VIEW_DIR.clone();
+    return framed(sphere, dir, spec.padding ?? 1.3, inset);
+  }
+
+  let following: { a: ViewSpec; b: ViewSpec; t: number; inset: TourInset } | null = null;
+  let followMoving = false;
+
+  function followTarget(): View | null {
+    if (!following) return null;
+    const { a, b, t, inset } = following;
+    return lerpView(resolve(a, inset), resolve(b, inset), easeInOutCubic(Math.min(1, Math.max(0, t))));
+  }
+
+  function viewsClose(a: View, b: View): boolean {
+    return (
+      a.target.distanceTo(b.target) < 0.001 &&
+      a.dir.distanceTo(b.dir) < 0.0005 &&
+      Math.abs(a.distance - b.distance) < 0.001 &&
+      Math.abs(a.offsetX - b.offsetX) < 0.1 &&
+      Math.abs(a.offsetY - b.offsetY) < 0.1
+    );
   }
 
   let from: View = overviewView();
@@ -279,8 +382,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   function emitPositions() {
     for (const [slug, anchor] of labelAnchors) {
-      tmp.copy(anchor);
-      tmp.y += lifts.get(slug)!;
+      tmp.copy(anchor).addScaledVector(liftDirs.get(slug)!, lifts.get(slug)!);
       tmp.project(camera);
       projected.set(slug, {
         x: ((tmp.x + 1) / 2) * width,
@@ -297,7 +399,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   function tick() {
     frame = 0;
     const now = performance.now();
-    const busy = tweenDuration > 0 || dragging || yawVelocity !== 0 || liftsMoving;
+    const busy = tweenDuration > 0 || dragging || yawVelocity !== 0 || liftsMoving || followMoving;
     if (!busy && now - lastRender < LOOP_FRAME_MS) {
       request();
       return;
@@ -309,12 +411,21 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       current = lerpView(from, to, easeInOutCubic(t));
       if (t < 1) animating = true;
       else tweenDuration = 0;
-    } else {
+    } else if (!following) {
       current = to;
     }
 
     const dt = Math.min((now - lastTick) / 1000, 0.05);
     lastTick = now;
+
+    if (following && tweenDuration === 0) {
+      const goal = to;
+      const k = opts.reducedMotion ? 1 : 1 - Math.exp(-dt * FOLLOW_RATE);
+      current = lerpView(current, goal, k);
+      followMoving = !viewsClose(current, goal);
+      if (followMoving) animating = true;
+      else current = goal;
+    }
 
     if (!dragging && yawVelocity !== 0) {
       yaw += yawVelocity * dt;
@@ -333,13 +444,13 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     }
 
     let lifting = false;
-    for (const [slug, obj] of groups) {
-      const goal = slug === hovered && !focused ? LIFT : 0;
-      const value = lifts.get(slug)!;
+    for (const [key, obj] of groups) {
+      const goal = key === hovered && !focused ? 1 : 0;
+      const value = lifts.get(key)!;
       const next = opts.reducedMotion ? goal : value + (goal - value) * Math.min(1, dt * 14);
-      const settled = Math.abs(next - goal) < 0.0005 ? goal : next;
-      lifts.set(slug, settled);
-      obj.position.y = rest.get(slug)! + settled;
+      const settled = Math.abs(next - goal) < 0.005 ? goal : next;
+      lifts.set(key, settled);
+      obj.position.copy(rest.get(key)!).addScaledVector(liftDirs.get(key)!, settled);
       if (settled !== goal) lifting = true;
     }
     liftsMoving = lifting;
@@ -362,7 +473,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     height = Math.max(1, rect.height);
     renderer.setSize(width, height, false);
     lastMatrix.fill(0);
-    to = focused ? focusView(focused, currentInset) : overviewView();
+    to = followTarget() ?? (focused ? focusView(focused, currentInset) : overviewView());
     current = to;
     tweenDuration = 0;
     request();
@@ -376,9 +487,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects(pickables, true)[0];
-    let obj: Object3D | null = hit?.object ?? null;
-    while (obj && !obj.name.startsWith('proj-')) obj = obj.parent;
-    return obj ? obj.name.slice(5) : null;
+    for (let obj: Object3D | null = hit?.object ?? null; obj; obj = obj.parent) {
+      const key = pickKey(obj.name);
+      if (key) return key;
+    }
+    return null;
   }
 
   let downAt: { x: number; y: number; id: number } | null = null;
@@ -474,6 +587,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   canvas.addEventListener('webglcontextlost', opts.onLost);
 
   resize();
+  applyPhotos(gltf.scene, opts.photos ?? {}, request);
 
   return {
     focus(slug, inset) {
@@ -489,6 +603,14 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       tweenStart = performance.now();
       tweenDuration = opts.reducedMotion ? 0 : TWEEN_MS;
       if (!tweenDuration) current = to;
+      request();
+    },
+    follow(a, b, t, inset) {
+      const first = following === null;
+      following = { a, b, t, inset };
+      to = followTarget()!;
+      if (first) current = to;
+      followMoving = true;
       request();
     },
     resize,
@@ -507,4 +629,36 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       renderer.dispose();
     },
   };
+}
+
+function applyPhotos(root: Object3D, photos: Record<string, string>, onLoaded: () => void) {
+  const loader = new TextureLoader();
+  root.updateWorldMatrix(true, true);
+  for (const [name, url] of Object.entries(photos)) {
+    const plane = root.getObjectByName(`photo-${name}`);
+    if (!(plane instanceof Mesh)) continue;
+    planarUVs(plane);
+    loader.load(url, (texture) => {
+      texture.colorSpace = SRGBColorSpace;
+      texture.anisotropy = 4;
+      plane.material = new MeshStandardMaterial({ map: texture, roughness: 0.9 });
+      onLoaded();
+    }, undefined, (err) => console.warn(`photo ${name} failed to load`, err));
+  }
+}
+
+function planarUVs(plane: Mesh) {
+  const position = plane.geometry.getAttribute('position');
+  const world = Array.from({ length: position.count }, (_, i) =>
+    new Vector3().fromBufferAttribute(position, i).applyMatrix4(plane.matrixWorld),
+  );
+  const box = new Box3().setFromPoints(world);
+  const spanZ = Math.max(1e-6, box.max.z - box.min.z);
+  const spanY = Math.max(1e-6, box.max.y - box.min.y);
+  const uv = new Float32Array(position.count * 2);
+  world.forEach((p, i) => {
+    uv[i * 2] = (box.max.z - p.z) / spanZ;
+    uv[i * 2 + 1] = (p.y - box.min.y) / spanY;
+  });
+  plane.geometry.setAttribute('uv', new BufferAttribute(uv, 2));
 }

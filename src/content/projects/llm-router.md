@@ -37,13 +37,23 @@ I designed and built the whole project myself: the energy measurements, the diff
 
 The router cut generation energy by about 37% compared with always using the largest model, over 19,952 held-out prompts. Both were held to the same quality bar: 90% of prompts reach a model at least as large as their difficulty calls for. That bar comes from a difficulty score rather than graded answers, so grading the answers themselves is the next check.
 
+<figure class="demo demo-wide">
+  <div class="demo-frame">
+    <video autoplay muted loop playsinline preload="metadata" width="640" height="560" poster="/router-clip/router-poster.webp" aria-label="Screen recording: four prompts typed into the router, each sent to a different model size with its energy in joules">
+      <source src="/router-clip/router.webm" type="video/webm" />
+      <source src="/router-clip/router.mp4" type="video/mp4" />
+    </video>
+  </div>
+  <figcaption>The router running in the browser on four prompts. An easy factual question goes to the 0.5B model (72.9 J), a literature question to the 1B model (128.0 J), a C code question to the 3B model (221.8 J) and a sonnet request to the 8B model (486.6 J).</figcaption>
+</figure>
+
 ## Stack
 
 Python, TF-IDF plus Ridge regression, Ollama, NVML, CodeCarbon.
 
 ## Links
 
-- Code: github.com/mvanderbeek27/LLM_Router
+- Code: [github.com/mvanderbeek27/LLM_Router](https://github.com/mvanderbeek27/LLM_Router)
 
 ## What I'd do differently
 

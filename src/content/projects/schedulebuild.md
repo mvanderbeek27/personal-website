@@ -36,7 +36,7 @@ Founder and sole developer.
 
 ## Screenshots
 
-These come from the product walkthrough on schedulebuild.org. Wrenfield College and its students are made up, so no real student data is shown.
+These come from the product walkthrough on [schedulebuild.org](https://www.schedulebuild.org/). Wrenfield College and its students are made up, so no real student data is shown.
 
 ![A student's course list for spring with five courses, a 12 to 18 credit range and Fridays off: 6 of 569 possible schedules fit, sorted with the fewest days first.](../../assets/projects/schedulebuild/student.png)
 
@@ -54,5 +54,5 @@ Next.js on Vercel, Supabase (Postgres, auth, row-level security), Python catalog
 
 ## Links
 
-- Website: schedulebuild.org
+- Website: [schedulebuild.org](https://www.schedulebuild.org/)
 - Code is private.

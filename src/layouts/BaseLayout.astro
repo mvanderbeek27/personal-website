@@ -7,9 +7,10 @@ interface Props {
   title?: string;
   description: string;
   path?: string;
+  navBase?: string;
 }
 
-const { title, description, path } = Astro.props;
+const { title, description, path, navBase = '/' } = Astro.props;
 const fullTitle = title ? `${title} | ${NAME}` : NAME;
 const canonical = new URL(path ?? Astro.url.pathname, SITE_URL).href;
 const ogImage = new URL(OG_IMAGE, SITE_URL).href;
@@ -45,11 +46,11 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
       <nav aria-label="Primary">
         {path !== '/' && <a href="/" class="site-name">{NAME}</a>}
         <ul>
-          <li><a href="/#work">Work</a></li>
-          <li><a href="/#research">Research</a></li>
-          <li><a href="/#volunteering">Volunteering</a></li>
-          <li><a href="/#about">About</a></li>
-          <li><a href="/#contact">Contact</a></li>
+          <li><a href={`${navBase}#work`}>Work</a></li>
+          <li><a href={`${navBase}#research`}>Research</a></li>
+          <li><a href={`${navBase}#volunteering`}>Volunteering</a></li>
+          <li><a href={`${navBase}#about`}>About</a></li>
+          <li><a href={`${navBase}#contact`}>Contact</a></li>
           <li class="nav-indicator" aria-hidden="true" data-nav-indicator></li>
         </ul>
       </nav>
@@ -74,14 +75,29 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
         'main > p',
         'main > .link-row',
         '.project-body > *',
+        '.project-entry',
       ].join(',');
+
+      function storedView(): string | null {
+        try {
+          return sessionStorage.getItem('view');
+        } catch {
+          return null;
+        }
+      }
+
+      if (location.pathname !== '/' && storedView() !== 'quick') {
+        for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href^="/#"]')) {
+          link.href = `/tour/${link.getAttribute('href')!.slice(1)}`;
+        }
+      }
 
       const root = document.documentElement;
       const header = document.querySelector<HTMLElement>('.site-header');
       const indicator = document.querySelector<HTMLElement>('[data-nav-indicator]');
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const onHome = location.pathname === '/';
       const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.site-header ul a')];
+      const onHome = navLinks.some((link) => link.pathname === location.pathname);
       const sections = navLinks
         .map((link) => ({ link, section: document.getElementById(link.hash.slice(1)) }))
         .filter((entry): entry is { link: HTMLAnchorElement; section: HTMLElement } => !!entry.section);

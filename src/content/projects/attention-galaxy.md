@@ -36,11 +36,21 @@ A solo personal project. I built the backend, the topic clustering and the 3D fr
 
 About 21,000 embeddings per second on 2 CPU threads, with the whole backend at about 10% of one core. On this site it plays a recorded hour rather than the live feed.
 
+<figure class="demo demo-wide">
+  <div class="demo-frame">
+    <video autoplay muted loop playsinline preload="metadata" width="800" height="450" poster="/galaxy-clip/galaxy-poster.webp" aria-label="Screen recording: topic clusters growing and drifting in the galaxy while Bluesky posts and Wikipedia edits arrive">
+      <source src="/galaxy-clip/galaxy.webm" type="video/webm" />
+      <source src="/galaxy-clip/galaxy.mp4" type="video/mp4" />
+    </video>
+  </div>
+  <figcaption>A 10-second loop of the recorded hour at 4x speed: new posts light up as dots that settle into their topic clusters.</figcaption>
+</figure>
+
 ## Stack
 
 Python, model2vec, React Three Fiber.
 
 ## Links
 
-- Demo (recorded hour): /galaxy/
-- Code: github.com/mvanderbeek27/attention-galaxy
+- Demo: [the recorded hour, playing in your browser](/galaxy/)
+- Code: [github.com/mvanderbeek27/attention-galaxy](https://github.com/mvanderbeek27/attention-galaxy)

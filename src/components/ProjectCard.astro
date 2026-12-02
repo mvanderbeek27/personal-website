@@ -1,16 +1,58 @@
 ---
+import type { CollectionEntry } from 'astro:content';
+
 interface Props {
-  slug: string;
-  title: string;
-  oneLine: string;
-  metric: string;
+  project: CollectionEntry<'projects'>;
 }
 
-const { slug, title, oneLine, metric } = Astro.props;
+const { project } = Astro.props;
+const { title, oneLine, metric, role, dates, stack, links } = project.data;
+const outbound = [
+  ['Demo', links.demo],
+  ['Website', links.site],
+  ['Code', links.code],
+  ['Paper', links.paper],
+].filter((link): link is [string, string] => !!link[1]);
 ---
 
-<a class="card" href={`/projects/${slug}/`}>
-  <h3>{title}</h3>
+<article class="project-entry" id={project.id}>
+  <h3><a href={`/projects/${project.id}/`}>{title}</a></h3>
+  <p class="project-metric">{metric}</p>
   <p>{oneLine}</p>
-  <p class="metric">{metric}</p>
-</a>
+  <p class="meta">{role} · {dates} · {stack.join(', ')}</p>
+  {
+    outbound.length > 0 && (
+      <p class="project-links">
+        {outbound.map(([label, href], i) => (
+          <>
+            {i > 0 && ' · '}
+            <a href={href}>{label}</a>
+          </>
+        ))}
+      </p>
+    )
+  }
+</article>
+
+<style>
+  .project-entry {
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--color-border);
+  }
+  .project-entry:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .project-entry h3 {
+    margin: 0 0 var(--space-1);
+  }
+  .project-entry p {
+    margin: 0 0 var(--space-1);
+  }
+  .project-metric {
+    font-weight: 700;
+  }
+  .project-links {
+    margin-top: var(--space-2);
+  }
+</style>

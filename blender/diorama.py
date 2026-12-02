@@ -96,6 +96,7 @@ def mats():
         "wool": material("wool", "#F7F5EE", 1.0),
         "cloud": material("cloud", "#FFFFFF", 1.0, emit=0.6),
         "sun_disc": material("sun_disc", "#FFE7A8", 0.5, emit=2.0),
+        "marble": material("marble", "#F2EFE9", 0.32),
     }
 
 
@@ -719,13 +720,91 @@ def build_left_decor(m, g):
                 mat = m["cardboard"] if kind == "box" else m[rnd.choice(("teal", "teal_light", "amber"))]
                 box(f"rack-{kind}{k}-{round(yy, 2)}", (sd * 0.85, bw, bh), (x + sd / 2, yy + bw / 2, z + 0.025 + bh / 2), mat, g, bevel=0.015)
                 yy += bw + 0.08
-    py, pz = 0.4, 1.7
-    box("poster-paper", (0.03, 1.5, 1.95), (x + 0.02, py, pz), m["paper"], g, bevel=0)
-    box("poster-frame", (0.02, 1.62, 2.07), (x + 0.005, py, pz), m["ink"], g, bevel=0)
-    box("poster-title", (0.01, 1.0, 0.12), (x + 0.04, py, pz + 0.72), m["ink"], g, bevel=0)
-    for i, hgt in enumerate((0.35, 0.6, 0.45, 0.9, 0.7)):
-        box(f"poster-bar{i}", (0.01, 0.18, hgt), (x + 0.04, py - 0.5 + i * 0.25, pz - 0.8 + hgt / 2),
-            m["amber"] if i == 3 else m["teal"], g, bevel=0)
+    build_bookshelf(m, g)
+    build_gallery(m, g)
+
+
+BOOKSHELF = {"y": -1.45, "w": 2.3, "d": 0.45, "levels": (0.55, 1.55)}
+FEATURED_BOOKS = {(0, 4): "book-trec", (1, 3): "book-router"}
+FILLER_BOOK_MATS = ("ink", "quiet", "teal", "teal_light", "sage", "paper", "cardboard")
+
+
+def build_bookshelf(m, g):
+    x = ROOM["left"]
+    cy, w, d, levels = (BOOKSHELF[k] for k in ("y", "w", "d", "levels"))
+    shelf = pivot("bookshelf", (0, 0, 0), g)
+    for k, z in enumerate(levels):
+        box(f"bookshelf-board{k}", (d, w, 0.06), (x + d / 2, cy, z), m["wood"], shelf, bevel=0.01)
+    bottom, top = levels[0] - 0.03, levels[-1] + 0.62
+    for side in (-1, 1):
+        box(f"bookshelf-side{side}", (d, 0.06, top - bottom), (x + d / 2, cy + side * (w / 2 - 0.03), (top + bottom) / 2),
+            m["wood"], shelf, bevel=0.01)
+    rnd = random.Random(21)
+    for k, z in enumerate(levels):
+        yy = cy - w / 2 + 0.1
+        i = 0
+        while yy < cy + w / 2 - 0.25:
+            key = FEATURED_BOOKS.get((k, i))
+            thick = 0.17 if key else rnd.uniform(0.08, 0.15)
+            hgt = 0.5 if key else rnd.uniform(0.32, 0.46)
+            depth = 0.36 if key else rnd.uniform(0.27, 0.35)
+            parent = pivot(f"item-{key}", (0, 0, 0), shelf) if key else shelf
+            mat = m["amber"] if key else m[rnd.choice(FILLER_BOOK_MATS)]
+            bx = x + 0.04 + depth / 2
+            by = yy + thick / 2
+            bz = z + 0.03 + hgt / 2
+            box(f"book{k}-{i}", (depth, thick, hgt), (bx, by, bz), mat, parent, bevel=0.008)
+            if key:
+                for j, dz in enumerate((0.16, -0.12)):
+                    box(f"{key}-band{j}", (0.01, thick * 0.92, 0.035), (bx + depth / 2 + 0.004, by, bz + dz), m["ink"], parent,
+                        bevel=0)
+            yy += thick + 0.012
+            i += 1
+
+
+PHOTOS = (
+    ("soup-kitchen", 0.55, 1.5, 1.2, 1.6),
+    ("sock-drive-sandwiches", 1.95, 2.05, 1.0, 0.75),
+    ("sock-drive-handout", 1.95, 1.0, 1.0, 0.844),
+)
+
+
+def build_gallery(m, g):
+    x = ROOM["left"]
+    gallery = pivot("gallery", (0, 0, 0), g)
+    for name, y, z, w, h in PHOTOS:
+        item = pivot(f"item-photo-{name}", (0, 0, 0), gallery)
+        box(f"frame-{name}", (0.05, w + 0.22, h + 0.22), (x + 0.025, y, z), m["ink"], item, bevel=0.01)
+        box(f"mat-{name}", (0.02, w + 0.12, h + 0.12), (x + 0.055, y, z), m["paper"], item, bevel=0)
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(x + 0.07, y, z), rotation=(0, math.pi / 2, 0))
+        plane = bpy.context.object
+        plane.name = f"photo-{name}"
+        plane.scale = (h, w, 1)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        finish(plane, m["paper"], item, 0)
+
+
+def build_phone_corner(m, g):
+    y = ROOM["back"]
+    x = 4.95
+    corner = pivot("phone-corner", (0, 0, 0), g)
+    box("phone-body", (0.42, 0.14, 0.62), (x, y - 0.07, 1.25), m["teal"], corner, bevel=0.03)
+    cyl("phone-dial", 0.15, 0.03, (x, y - 0.155, 1.32), m["paper"], corner, rot=(math.pi / 2, 0, 0), verts=28, bevel=0)
+    torus("phone-dial-ring", 0.1, 0.018, (x, y - 0.175, 1.32), m["ink"], corner, rot=(math.pi / 2, 0, 0))
+    box("phone-handset", (0.1, 0.1, 0.56), (x - 0.29, y - 0.12, 1.25), m["ink"], corner, bevel=0.04)
+    for i, dz in enumerate((0.25, -0.25)):
+        cyl(f"phone-handset-cup{i}", 0.08, 0.08, (x - 0.29, y - 0.17, 1.25 + dz), m["ink"], corner,
+            rot=(math.pi / 2, 0, 0), verts=16)
+    for i in range(9):
+        torus(f"phone-cord{i}", 0.035, 0.01, (x - 0.29, y - 0.12, 0.92 - i * 0.045), m["ink"], corner)
+    box("phone-shelf", (0.72, 0.36, 0.05), (x, y - 0.18, 0.3), m["wood"], corner, bevel=0.01)
+    for sgn in (-1, 1):
+        box(f"phone-bracket{sgn}", (0.04, 0.3, 0.2), (x + sgn * 0.28, y - 0.16, 0.18), m["steel"], corner, bevel=0)
+    book = pivot("item-phonebook", (0, 0, 0), corner)
+    box("phonebook-pages", (0.54, 0.3, 0.12), (x + 0.01, y - 0.19, 0.385), m["paper"], book, bevel=0.01)
+    box("phonebook-cover", (0.58, 0.32, 0.025), (x, y - 0.19, 0.455), m["amber"], book, bevel=0.008)
+    box("phonebook-spine", (0.025, 0.32, 0.15), (x - 0.29, y - 0.19, 0.39), m["amber"], book, bevel=0.008)
+    box("phonebook-mark", (0.16, 0.1, 0.008), (x + 0.1, y - 0.19, 0.471), m["ink"], book, bevel=0.003)
 
 
 def build_floor_props(m, room):
@@ -751,6 +830,7 @@ def build_floor_props(m, room):
         foot = Vector((0.55 * math.cos(a), 0.55 * math.sin(a), 0))
         rod(f"stool-leg{i}", foot, top, 0.045, m["steel"], stool)
     torus("stool-ring", 0.45, 0.03, (0, 0, 0.8), m["steel"], stool)
+    build_bust(m, pivot("bust", (0, 0, 2.35), stool, rot=(0, 0, BUST_FACING)))
     for i, (x, y, w, d, h, r) in enumerate(((7.0, -2.4, 1.2, 1.0, 0.9, 0.1), (7.1, -2.35, 0.9, 0.8, 0.7, -0.15),
                                              (6.9, -3.7, 1.0, 0.9, 0.8, 0.3))):
         z = FLOOR_Z + h / 2 + (0.9 if i == 1 else 0)
@@ -758,6 +838,73 @@ def build_floor_props(m, room):
     torus("floor-cord", 0.38, 0.05, (-3.2, -3.4, FLOOR_Z + 0.05), m["ink"], room)
     torus("floor-cord2", 0.3, 0.05, (-3.15, -3.35, FLOOR_Z + 0.12), m["ink"], room, rot=(0.1, 0.05, 0))
     box("floor-mat", (8.2, 5.4, 0.03), (0, 0, FLOOR_Z + 0.015), m["quiet"], room, bevel=0.01)
+
+
+BUST_FACING = 0.985
+
+
+def blob(name, loc, scale, mat, parent, segments=24, rot=(0, 0, 0)):
+    obj = sphere(name, 1.0, loc, mat, parent, segments)
+    obj.scale = scale
+    obj.rotation_euler = rot
+    return obj
+
+
+def flat_tuft(name, base, normal, sweep, size, mat, parent):
+    y = normal.normalized()
+    z = (sweep - y * sweep.dot(y)).normalized()
+    x = y.cross(z)
+    obj = blob(name, base + z * size[2] * 0.6 + y * size[1] * 0.3, size, mat, parent, 12)
+    obj.rotation_euler = Matrix((x, y, z)).transposed().to_euler()
+    return obj
+
+
+def build_bust(m, bust):
+    marble = m["marble"]
+    box("bust-socle", (0.42, 0.36, 0.1), (0, 0, 0.05), marble, bust, bevel=0.015)
+    box("bust-plaque", (0.22, 0.012, 0.045), (0, -0.186, 0.05), m["coin"], bust, bevel=0.004)
+    blob("bust-shoulders", (0, 0, 0.21), (0.28, 0.15, 0.15), marble, bust, 32)
+    box("bust-chest", (0.36, 0.2, 0.12), (0, 0, 0.16), marble, bust, bevel=0.04)
+    for side in (-1, 1):
+        box(f"bust-lapel{side}", (0.07, 0.025, 0.2), (side * 0.06, -0.15, 0.27), marble, bust,
+            rot=(0.3, 0, side * -0.4), bevel=0.01)
+    box("bust-collar", (0.14, 0.04, 0.045), (0, -0.1, 0.37), marble, bust, bevel=0.015)
+    box("bust-tie-knot", (0.04, 0.03, 0.035), (0, -0.13, 0.345), marble, bust, bevel=0.01)
+    box("bust-tie", (0.045, 0.02, 0.16), (0, -0.16, 0.28), marble, bust, rot=(0.25, 0, 0), bevel=0.008)
+    cyl("bust-neck", 0.072, 0.16, (0, -0.01, 0.44), marble, bust, verts=24, bevel=0)
+    head_c = Vector((0, -0.01, 0.65))
+    blob("bust-head", head_c, (0.15, 0.17, 0.2), marble, bust, 32)
+    blob("bust-jaw", head_c + Vector((0, -0.035, -0.1)), (0.105, 0.11, 0.08), marble, bust)
+    blob("bust-nose", head_c + Vector((0, -0.172, -0.035)), (0.026, 0.04, 0.06), marble, bust, 16, rot=(-0.2, 0, 0))
+    blob("bust-lips", head_c + Vector((0, -0.148, -0.105)), (0.038, 0.012, 0.009), marble, bust, 16)
+    for side in (-1, 1):
+        blob(f"bust-brow{side}", head_c + Vector((side * 0.058, -0.158, 0.04)), (0.045, 0.016, 0.012), marble,
+             bust, 16, rot=(0, side * -0.12, 0))
+        blob(f"bust-lid{side}", head_c + Vector((side * 0.056, -0.15, 0.003)), (0.03, 0.012, 0.016), marble, bust, 16)
+        blob(f"bust-ear{side}", head_c + Vector((side * 0.148, 0.005, -0.015)), (0.02, 0.036, 0.055), marble, bust, 16)
+    cap_c = head_c + Vector((0, 0.015, 0.07))
+    cap = Vector((0.158, 0.18, 0.15))
+    blob("bust-hair-cap", cap_c, tuple(cap), marble, bust, 32)
+    rnd = random.Random(8)
+    count = 0
+    for ring, (lift, n) in enumerate(((1.25, 5), (0.85, 9), (0.45, 12), (0.1, 10))):
+        for k in range(n):
+            a = 2 * math.pi * (k + rnd.uniform(-0.25, 0.25)) / n + ring * 0.4
+            d = Vector((math.cos(a) * math.cos(lift), math.sin(a) * math.cos(lift), math.sin(lift)))
+            if d.y < -0.25 and d.z < 0.35:
+                continue
+            base = cap_c + Vector((d.x * cap.x, d.y * cap.y, d.z * cap.z))
+            normal = Vector((d.x / cap.x, d.y / cap.y, d.z / cap.z))
+            sweep = Vector((rnd.uniform(-0.5, 0.5) + d.x * 0.6, -1.0, -0.35 + rnd.uniform(-0.2, 0.2)))
+            size = (rnd.uniform(0.03, 0.042), 0.016, rnd.uniform(0.06, 0.085))
+            flat_tuft(f"bust-hair{count}", base, normal, sweep, size, marble, bust)
+            count += 1
+    for i, dx in enumerate((-0.085, -0.03, 0.025, 0.08)):
+        d = Vector((dx / cap.x, -0.8, 0.35)).normalized()
+        base = cap_c + Vector((d.x * cap.x, d.y * cap.y, d.z * cap.z))
+        normal = Vector((d.x / cap.x, d.y / cap.y, d.z / cap.z))
+        flat_tuft(f"bust-fringe{i}", base, normal, Vector((rnd.uniform(-0.3, 0.3), -0.3, -1.0)),
+                  (0.034, 0.016, 0.07), marble, bust)
 
 
 def build_room(m):
@@ -770,6 +917,7 @@ def build_room(m):
         m["ink"], room, bevel=0.03)
     walls = {side: build_wall(m, room, side) for side in ("back", "front", "left", "right")}
     build_back_decor(m, walls["back"])
+    build_phone_corner(m, walls["back"])
     build_left_decor(m, walls["left"])
     build_floor_props(m, room)
     return walls

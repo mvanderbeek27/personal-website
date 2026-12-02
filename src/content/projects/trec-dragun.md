@@ -44,7 +44,7 @@ Python, FAISS, BART, GPT-4.1, fine-tuned BERT, cross-encoder.
 
 ## Links
 
-- Code: github.com/Syndicate-International/TREC2025
+- Code: [github.com/Syndicate-International/TREC2025](https://github.com/Syndicate-International/TREC2025)
 - Paper ([PDF](https://trec.nist.gov/pubs/trec34/papers/SCIAI.dragun.2.pdf)): Sauer, A., Vanderbeek, M., and Lim, D. (2025). Leveraging Language Models for Textual Retrieval in the TREC 2025 DRAGUN Track. Proceedings of TREC 2025, NIST.
 
 ## What I'd do differently

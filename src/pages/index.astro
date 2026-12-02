@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Workbench from '../components/Workbench.astro';
+import ProjectCard from '../components/ProjectCard.astro';
+import { getCollection } from 'astro:content';
 import RouterToy from '../components/RouterToy.astro';
 import Volunteering from '../components/Volunteering.astro';
 import { Image } from 'astro:assets';
@@ -12,6 +13,7 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
 const nameLines = ['Maxwell', 'Vanderbeek'];
 const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').length);
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
 
 ---
 
@@ -19,18 +21,19 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
   <Fragment slot="head">
     <script is:inline>
       (function () {
-        try {
-          var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-          if (calm || location.hash || sessionStorage.getItem('intro-seen')) return;
-          sessionStorage.setItem('intro-seen', '1');
-        } catch (e) {
-          return;
-        }
         var root = document.documentElement;
+        var chosen = null;
+        var seen = false;
+        try {
+          var asked = new URLSearchParams(location.search).get('view');
+          if (asked === 'quick' || asked === 'tour') sessionStorage.setItem('view', asked);
+          chosen = sessionStorage.getItem('view');
+          seen = !!sessionStorage.getItem('intro-seen');
+          sessionStorage.setItem('intro-seen', '1');
+        } catch (e) {}
+        if (chosen === 'quick' || location.hash) return;
         root.classList.add('intro');
-        setTimeout(function () {
-          root.classList.remove('intro');
-        }, 6000);
+        if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('intro-again');
       })();
     </script>
   </Fragment>
@@ -55,6 +58,16 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
           loading="eager"
         />
       </div>
+      <nav class="chooser" aria-label="Choose how to look around">
+        <a class="chooser-option chooser-tour" href="/tour/" data-chooser-tour>
+          <span class="chooser-name">Take the 3D tour</span>
+          <span class="chooser-note">Walk through my workshop, one object per project.</span>
+        </a>
+        <a class="chooser-option" href="/?view=quick" data-chooser-quick>
+          <span class="chooser-name">Quick view</span>
+          <span class="chooser-note">One page: projects, research and contact.</span>
+        </a>
+      </nav>
     </div>
     <div class="hero-row">
       <p class="hero-pitch">
@@ -75,7 +88,11 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
     </div>
   </section>
 
-  <Workbench />
+  <section id="work" aria-labelledby="work-title">
+    <h2 id="work-title">Selected work</h2>
+    <p class="meta">Prefer to look around? <a href="/tour/">Take the 3D tour</a> of my workshop.</p>
+    {projects.map((p) => <ProjectCard project={p} />)}
+  </section>
 
   <RouterToy />
 
@@ -125,25 +142,23 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
 </BaseLayout>
 
 <script>
-  const INTRO_HOLD_MS = 2600;
   const FLIGHT_MS = 950;
   const root = document.documentElement;
 
+  const CHOOSER_DELAY_MS = 1500;
+
   if (root.classList.contains('intro')) {
     const flyers = [...document.querySelectorAll<HTMLElement>('.hero-name, .hero-avatar-wrap')];
-    const skipEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
-    let ended = false;
+    const tour = document.querySelector<HTMLAnchorElement>('[data-chooser-tour]');
+    const quick = document.querySelector<HTMLAnchorElement>('[data-chooser-quick]');
 
-    const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
-
-    const endIntro = (event?: Event) => {
-      if (event instanceof KeyboardEvent && MODIFIER_KEYS.has(event.key)) return;
-      if (ended || !root.classList.contains('intro')) return;
-      ended = true;
-      clearTimeout(timer);
-      skipEvents.forEach((type) => removeEventListener(type, endIntro));
+    const openPage = () => {
+      if (!root.classList.contains('intro')) return;
+      try {
+        sessionStorage.setItem('view', 'quick');
+      } catch {}
       const first = flyers.map((el) => el.getBoundingClientRect());
-      root.classList.remove('intro');
+      root.classList.remove('intro', 'intro-again');
       root.classList.add('intro-reveal');
       scrollTo(0, 0);
       flyers.forEach((el, i) => {
@@ -162,8 +177,19 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
       setTimeout(() => root.classList.remove('intro-reveal'), FLIGHT_MS + 800);
     };
 
-    const timer = setTimeout(endIntro, INTRO_HOLD_MS);
-    skipEvents.forEach((type) => addEventListener(type, endIntro, { passive: true }));
+    quick?.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openPage();
+    });
+
+    const prefetch = document.createElement('link');
+    prefetch.rel = 'prefetch';
+    prefetch.href = '/diorama/diorama.glb';
+    document.head.append(prefetch);
+
+    const delay = root.classList.contains('intro-again') ? 0 : CHOOSER_DELAY_MS;
+    setTimeout(() => tour?.focus({ preventScroll: true }), delay);
   }
 
   const MAX_TILT_DEG = 9;
@@ -345,18 +371,85 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
     position: fixed;
     inset: 0;
     z-index: 10;
-    flex-direction: column-reverse;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: clamp(1rem, 4dvh, 2.5rem);
-    cursor: pointer;
-  }
-  :global(html.intro) .hero-name {
-    font-size: min(15vw, 19dvh);
+    gap: clamp(0.75rem, 3dvh, 2rem);
+    padding: var(--space-3);
+    text-align: center;
   }
   :global(html.intro) .hero-avatar-wrap {
+    order: -1;
     position: static;
-    width: min(32vw, 26dvh);
+    width: min(26vw, 20dvh);
+  }
+  :global(html.intro) .hero-name {
+    font-size: min(13vw, 15dvh);
+  }
+  .chooser {
+    display: none;
+  }
+  :global(html.intro) .chooser {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 17rem));
+    gap: var(--space-3);
+    margin-top: clamp(0.5rem, 2dvh, 1.5rem);
+    animation: chooser-in 0.7s ease-out 1.5s backwards;
+  }
+  :global(html.intro-again) .chooser {
+    animation-delay: 0s;
+  }
+  @keyframes chooser-in {
+    from {
+      opacity: 0;
+      translate: 0 0.75rem;
+    }
+  }
+  .chooser-option {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    border: 2px solid var(--color-fg);
+    border-radius: 1rem;
+    color: var(--color-fg);
+    text-align: left;
+    text-decoration: none;
+    transition:
+      background 0.15s ease,
+      translate 0.15s ease;
+  }
+  .chooser-option:hover {
+    translate: 0 -2px;
+  }
+  .chooser-tour {
+    background: var(--color-fg);
+    color: var(--color-bg);
+  }
+  .chooser-tour:hover,
+  .chooser-tour:focus-visible {
+    background: var(--color-signal);
+    border-color: var(--color-signal);
+    color: #1b2a33;
+  }
+  .chooser-name {
+    font-family: var(--font-display);
+    font-size: 1.3rem;
+    font-weight: 700;
+  }
+  .chooser-note {
+    font-size: 0.95rem;
+    opacity: 0.85;
+  }
+  :global(html.intro-again) .ch,
+  :global(html.intro-again) .ch::after,
+  :global(html.intro-again) .hero-avatar,
+  :global(html.intro-again body::before) {
+    animation: none;
+  }
+  @media (max-width: 600px) {
+    :global(html.intro) .chooser {
+      grid-template-columns: minmax(0, 20rem);
+    }
   }
   :global(html.intro-reveal .site-header),
   :global(html.intro-reveal .site-footer),
@@ -368,6 +461,7 @@ const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').lengt
     animation: intro-glow 0.8s ease-in reverse both;
   }
   @media (prefers-reduced-motion: reduce) {
+    :global(html.intro) .chooser,
     .ch,
     .ch::after,
     .hero-avatar,

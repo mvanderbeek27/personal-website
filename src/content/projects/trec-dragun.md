@@ -40,7 +40,7 @@ I co-developed the system with Andrew Sauer, the paper's first author. I built t
 
 ## Result
 
-NIST scored every report against facts its assessors expected to see. Our average supportive score was 0.125 against a field median of 0.108, about 15% higher, and our contradiction score stayed near zero (0.005). The full method and results table are in the [paper](https://trec.nist.gov/pubs/trec34/papers/SCIAI.dragun.2.pdf).
+NIST scored every report against facts its assessors expected to see. Our average supportive score was 0.125 against a field median of 0.108, about 15% higher. The full method and results table are in the [paper](https://trec.nist.gov/pubs/trec34/papers/SCIAI.dragun.2.pdf).
 
 ## Stack
 

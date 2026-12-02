@@ -48,7 +48,7 @@ export async function warmTour(tourUrl: string, film: HTMLElement, layout: Stage
   try {
     const scene = await loadTourScene(stage);
     scene.workbench.resize();
-    scene.workbench.follow({ kind: 'room' }, { kind: 'room' }, 0, { left: 0, bottom: 0 });
+    scene.workbench.follow({ kind: 'room' }, { kind: 'room' }, 0, { left: 0, top: 0, bottom: 0 });
     const launch = await scene.workbench.arrive(layout, () => {
       const rect = film.getBoundingClientRect();
       return {

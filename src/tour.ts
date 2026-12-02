@@ -1,9 +1,11 @@
 import type { ViewSpec, Workbench } from './workbench/scene';
-import { placeLabels, type LabelPositions } from './workbench/labels';
+import { placeLabels, type LabelBounds, type LabelPositions } from './workbench/labels';
 
-const WIDE_PX = 900;
+const WIDE_LAYOUT = '(min-width: 900px), (min-width: 560px) and (orientation: landscape)';
 const CARD_GAP_PX = 32;
-const PHONE_SCENE_SHARE = 0.45;
+const SHORT_SCREEN_PX = 600;
+const PHONE_CARD_SHARE = 0.45;
+const PHONE_CARD_MAX_SHARE = 0.6;
 const SETTLE_DELAY_MS = 60;
 const NO_SCROLLEND_DELAY_MS = 250;
 const SETTLE_SLACK_PX = 2;
@@ -61,6 +63,7 @@ export function mountTour() {
   const labels = new Map<string, HTMLElement>();
   let labelStop: string | null | undefined;
   let lastPositions: LabelPositions | null = null;
+  let labelBounds: LabelBounds = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   let workbench: Workbench | null = null;
   let queued = false;
 
@@ -81,7 +84,7 @@ export function mountTour() {
       if (on) labels.set(a.dataset.tourLabel!, a);
     }
     labelList?.classList.toggle('is-shown', stopName !== null);
-    if (lastPositions) placeLabels(labels, lastPositions, innerWidth);
+    if (lastPositions) placeLabels(labels, lastPositions, labelBounds);
   }
 
   function openPanel(key: string) {
@@ -102,12 +105,19 @@ export function mountTour() {
     if (outside || target.closest('[data-close]')) panel.close();
   });
 
-  function insetFor(stopEl: HTMLElement) {
-    if (innerWidth >= WIDE_PX) {
-      const card = stopEl.querySelector<HTMLElement>('.tour-card');
-      return { left: card ? card.getBoundingClientRect().right + CARD_GAP_PX : 0, bottom: 0 };
-    }
-    return { left: 0, bottom: innerHeight * PHONE_SCENE_SHARE };
+  const wide = matchMedia(WIDE_LAYOUT);
+  const headerHeight = () => document.querySelector<HTMLElement>('.site-header')?.offsetHeight ?? 0;
+
+  function insetFor(card: DOMRect | undefined) {
+    if (wide.matches) return { left: card ? card.right + CARD_GAP_PX : 0, top: 0, bottom: 0 };
+    const cardSpace = Math.min((card?.height ?? 0) + CARD_GAP_PX, innerHeight * PHONE_CARD_MAX_SHARE);
+    return { left: 0, top: headerHeight(), bottom: Math.max(cardSpace, innerHeight * PHONE_CARD_SHARE) };
+  }
+
+  function boundsFor(card: DOMRect | undefined): LabelBounds {
+    const bottom = card && !wide.matches ? card.top : innerHeight;
+    const left = card && wide.matches && innerHeight <= SHORT_SCREEN_PX ? card.right : 0;
+    return { left, top: headerHeight(), right: innerWidth, bottom };
   }
 
   function position() {
@@ -130,7 +140,9 @@ export function mountTour() {
     const a = stops[i];
     const b = stops[Math.min(i + 1, stops.length - 1)];
     const nearest = t < 0.5 ? a : b;
-    workbench.follow(a.spec, b.spec, t, insetFor(nearest.el));
+    const card = nearest.el.querySelector('.tour-card')?.getBoundingClientRect();
+    labelBounds = boundsFor(card);
+    workbench.follow(a.spec, b.spec, t, insetFor(card));
     const settled = Math.abs(t - (t < 0.5 ? 0 : 1)) < 0.3;
     showLabelsFor(nearest.labels && settled ? nearest.name : null);
   }
@@ -214,7 +226,7 @@ export function mountTour() {
       };
       scene.handlers.onFrame = (positions) => {
         lastPositions = positions;
-        placeLabels(labels, positions, innerWidth);
+        placeLabels(labels, positions, labelBounds);
       };
       scene.handlers.onLost = () => {
         scene.stage.classList.remove('is-3d');

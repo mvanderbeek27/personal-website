@@ -181,8 +181,8 @@ button:focus-visible {
 
 @media (max-width: 360px) {
   .site-header ul {
-    column-gap: 0.5rem;
-    font-size: 0.85rem;
+    column-gap: 0.4rem;
+    font-size: min(0.8rem, 4vw);
   }
 }
 
@@ -217,10 +217,12 @@ button:focus-visible {
   font-weight: 600;
 }
 
-.button:hover {
-  background: var(--color-signal);
-  border-color: var(--color-signal);
-  color: #1b2a33;
+@media (hover: hover) {
+  .button:hover {
+    background: var(--color-signal);
+    border-color: var(--color-signal);
+    color: #1b2a33;
+  }
 }
 
 .button-quiet {
@@ -303,6 +305,10 @@ body {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+
+.project-body {
+  overflow-wrap: anywhere;
 }
 
 .project-body h2 {

@@ -46,6 +46,7 @@ export type ViewSpec =
 
 export interface TourInset {
   left: number;
+  top: number;
   bottom: number;
 }
 
@@ -71,6 +72,8 @@ interface View {
   offsetY: number;
   fov?: number;
 }
+
+const SHORT_STAGE_PX = 600;
 
 const VIEW_DIR = new Vector3(0.62, 0.78, 1.0).normalize();
 const PORTRAIT_DIR = new Vector3(1.0, 1.35, 0.42).normalize();
@@ -298,18 +301,21 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   function framed(sphere: Sphere, dir: Vector3, padding: number, inset: TourInset): View {
     const visibleW = Math.max(1, width - inset.left);
-    const visibleH = Math.max(1, height - inset.bottom);
+    const visibleH = Math.max(1, height - inset.top - inset.bottom);
     return {
       dir,
       target: sphere.center.clone(),
       distance: fitDistance(sphere, visibleW / visibleH, padding) / Math.max(0.4, visibleH / height),
       offsetX: -inset.left / 2,
-      offsetY: inset.bottom / 2,
+      offsetY: (inset.bottom - inset.top) / 2,
     };
   }
 
   function resolve(spec: ViewSpec, inset: TourInset): View {
-    if (spec.kind === 'overview') return overviewView();
+    if (spec.kind === 'overview') {
+      const view = overviewView();
+      return height <= SHORT_STAGE_PX ? { ...view, offsetX: -inset.left / 2 } : view;
+    }
     if (spec.kind === 'room') {
       const portrait = width / height < 0.9;
       return framed(roomSphere, (portrait ? PORTRAIT_DIR : VIEW_DIR).clone(), portrait ? 0.5 : 0.62, inset);

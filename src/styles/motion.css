@@ -69,7 +69,9 @@
   margin-right: 0.4em;
 }
 
-main section[id] {
+main:not(:has(.tour-stop)),
+main section[id],
+main :is(a, button, input) {
   scroll-margin-top: calc(var(--header-h, 4rem) + 0.5rem);
 }
 

@@ -412,8 +412,10 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
     animation: clay-pop 0.6s steps(1, end) calc(var(--name-delay, 0s) + 0.95s) backwards;
   }
-  .hero-avatar-wrap:hover {
-    animation: clay-boil 0.25s steps(1, end) infinite;
+  @media (hover: hover) {
+    .hero-avatar-wrap:hover {
+      animation: clay-boil 0.25s steps(1, end) infinite;
+    }
   }
   @keyframes clay-pop {
     0% { scale: 0; rotate: -10deg; }
@@ -688,6 +690,14 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       font-size: max(calc(var(--u) * 1.75), 0.8rem);
     }
   }
+  @media (max-aspect-ratio: 4/5) and (max-width: 350px) {
+    :global(html.intro) .chooser {
+      gap: calc(var(--u) * 0.8);
+    }
+    :global(html.intro) .chooser-option {
+      padding: calc(var(--u) * 0.6) calc(var(--u) * 1.6);
+    }
+  }
   :global(html.intro-again) .chooser {
     animation-delay: 0s;
   }
@@ -712,10 +722,6 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       background 0.15s ease,
       translate 0.15s ease;
   }
-  .chooser-option:hover {
-    translate: 0 -2px;
-  }
-  .chooser-option:not(.chooser-tour):hover,
   .chooser-option:not(.chooser-tour):focus-visible {
     background: color-mix(in srgb, var(--blueprint-ink) 16%, var(--blueprint-deep));
   }
@@ -723,11 +729,23 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     background: var(--blueprint-ink);
     color: var(--blueprint-deep);
   }
-  .chooser-tour:hover,
   .chooser-tour:focus-visible {
     background: var(--color-signal);
     border-color: var(--color-signal);
     color: #1b2a33;
+  }
+  @media (hover: hover) {
+    .chooser-option:hover {
+      translate: 0 -2px;
+    }
+    .chooser-option:not(.chooser-tour):hover {
+      background: color-mix(in srgb, var(--blueprint-ink) 16%, var(--blueprint-deep));
+    }
+    .chooser-tour:hover {
+      background: var(--color-signal);
+      border-color: var(--color-signal);
+      color: #1b2a33;
+    }
   }
   .chooser-name {
     font-family: var(--font-display);
@@ -804,6 +822,13 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
   .with-figure a {
     overflow-wrap: anywhere;
   }
+  @media (pointer: coarse) {
+    .with-figure a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+  }
   .figurine {
     width: 100%;
     height: auto;
@@ -873,7 +898,7 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       position: relative;
     }
     .hero-name {
-      font-size: clamp(2.4rem, 13vw, 3.6rem);
+      font-size: min(13vw, 3.6rem);
     }
     .hero-avatar-wrap {
       position: absolute;

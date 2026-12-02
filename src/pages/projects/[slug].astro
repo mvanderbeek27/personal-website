@@ -28,6 +28,7 @@ const { title, oneLine, role, dates, metric, stack, links } = entry.data;
   <p class="meta">{role} · {dates}</p>
   <ul class="button-row link-row">
     {links.demo && <li><a class="button" href={links.demo}>Demo</a></li>}
+    {links.site && <li><a class="button" href={links.site}>Website</a></li>}
     {links.code && <li><a class="button" href={links.code}>Code</a></li>}
   </ul>
   <div class="project-body">

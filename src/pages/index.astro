@@ -10,23 +10,51 @@ import waving from '../assets/figures/waving.jpg';
 import whiteboard from '../assets/figures/whiteboard.jpg';
 import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
+const nameLines = ['Maxwell', 'Vanderbeek'];
+const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').length);
+
 ---
 
 <BaseLayout description={POSITIONING} path="/">
+  <Fragment slot="head">
+    <script is:inline>
+      (function () {
+        try {
+          var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (calm || location.hash || sessionStorage.getItem('intro-seen')) return;
+          sessionStorage.setItem('intro-seen', '1');
+        } catch (e) {
+          return;
+        }
+        var root = document.documentElement;
+        root.classList.add('intro');
+        setTimeout(function () {
+          root.classList.remove('intro');
+        }, 6000);
+      })();
+    </script>
+  </Fragment>
   <section class="hero breakout" aria-labelledby="hero-title">
     <div class="hero-top">
-      <h1 id="hero-title" class="hero-name">
-        <span>Maxwell</span>
-        <span>Vanderbeek</span>
+      <h1 id="hero-title" class="hero-name" aria-label={nameLines.join(' ')}>
+        {nameLines.map((line, lineIndex) => (
+          <span class="hero-line" aria-hidden="true">
+            {[...line].map((char, i) => (
+              <span class="ch" data-ch={char} style={`--i: ${lineOffsets[lineIndex] + i}`}>{char}</span>
+            ))}
+          </span>
+        ))}
       </h1>
-      <Image
-        class="hero-avatar"
-        src={avatar}
-        widths={[160, 320, 480]}
-        sizes="(max-width: 767px) 16vw, clamp(7rem, 13vw, 13rem)"
-        alt="A clay figurine portrait of me."
-        loading="eager"
-      />
+      <div class="hero-avatar-wrap">
+        <Image
+          class="hero-avatar"
+          src={avatar}
+          widths={[160, 320, 480]}
+          sizes="(max-width: 767px) 16vw, clamp(7rem, 13vw, 13rem)"
+          alt="A clay figurine portrait of me."
+          loading="eager"
+        />
+      </div>
     </div>
     <div class="hero-row">
       <p class="hero-pitch">
@@ -41,15 +69,13 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
         </div>
         <p class="hero-status">
           <span class="hero-led" aria-hidden="true"></span>
-          Graduating May 2027, open to new-grad roles
+          Graduating May 2027, open to new-grad software, AI and ML engineering roles
         </p>
       </div>
     </div>
   </section>
 
   <Workbench />
-
-  <Volunteering />
 
   <RouterToy />
 
@@ -70,13 +96,15 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
     </div>
   </section>
 
+  <Volunteering />
+
   <section id="about" aria-labelledby="about-title">
     <h2 id="about-title">About</h2>
     <div class="with-figure">
       <p>
         I study at Siena University, where I am working toward a BS in Computer Science (AI), a BS
         in Mathematics and a BS in Data Science, expected May 2027. I am a member of Pi Mu Epsilon.
-        Next I want to work on [TODO Max].
+        Next I want to put AI to work in production: building it into real systems, shipping it and keeping it running for real users.
       </p>
       <Image class="figurine" src={atDesk} widths={[240, 480]} sizes="(max-width: 767px) 7rem, 11rem" alt="" loading="lazy" />
     </div>
@@ -96,6 +124,105 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
   </section>
 </BaseLayout>
 
+<script>
+  const INTRO_HOLD_MS = 2600;
+  const FLIGHT_MS = 950;
+  const root = document.documentElement;
+
+  if (root.classList.contains('intro')) {
+    const flyers = [...document.querySelectorAll<HTMLElement>('.hero-name, .hero-avatar-wrap')];
+    const skipEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    let ended = false;
+
+    const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta']);
+
+    const endIntro = (event?: Event) => {
+      if (event instanceof KeyboardEvent && MODIFIER_KEYS.has(event.key)) return;
+      if (ended || !root.classList.contains('intro')) return;
+      ended = true;
+      clearTimeout(timer);
+      skipEvents.forEach((type) => removeEventListener(type, endIntro));
+      const first = flyers.map((el) => el.getBoundingClientRect());
+      root.classList.remove('intro');
+      root.classList.add('intro-reveal');
+      scrollTo(0, 0);
+      flyers.forEach((el, i) => {
+        const last = el.getBoundingClientRect();
+        const scale = first[i].width / last.width;
+        const dx = first[i].left - last.left;
+        const dy = first[i].top - last.top;
+        el.animate(
+          [
+            { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+            { transformOrigin: '0 0', transform: 'none' },
+          ],
+          { duration: FLIGHT_MS, easing: 'cubic-bezier(0.65, 0, 0.2, 1)' },
+        );
+      });
+      setTimeout(() => root.classList.remove('intro-reveal'), FLIGHT_MS + 800);
+    };
+
+    const timer = setTimeout(endIntro, INTRO_HOLD_MS);
+    skipEvents.forEach((type) => addEventListener(type, endIntro, { passive: true }));
+  }
+
+  const MAX_TILT_DEG = 9;
+  const avatar = document.querySelector<HTMLElement>('.hero-avatar');
+  const canTilt =
+    matchMedia('(pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (avatar && canTilt) {
+    let target = { x: 0, y: 0 };
+    const current = { x: 0, y: 0 };
+    let frame = 0;
+
+    let pointer = { x: 0, y: 0 };
+    let pointerInside = false;
+
+    const aim = () => {
+      if (!pointerInside) {
+        target = { x: 0, y: 0 };
+        return;
+      }
+      const rect = avatar.getBoundingClientRect();
+      if (rect.bottom < 0) return;
+      const dx = (pointer.x - (rect.left + rect.width / 2)) / innerWidth;
+      const dy = (pointer.y - (rect.top + rect.height / 2)) / innerHeight;
+      const clamp = (v: number) => Math.max(-1, Math.min(1, v * 2));
+      target = { x: -clamp(dy) * MAX_TILT_DEG, y: clamp(dx) * MAX_TILT_DEG };
+    };
+
+    const step = () => {
+      aim();
+      current.x += (target.x - current.x) * 0.12;
+      current.y += (target.y - current.y) * 0.12;
+      avatar.style.setProperty('--tilt-x', `${current.x.toFixed(2)}deg`);
+      avatar.style.setProperty('--tilt-y', `${current.y.toFixed(2)}deg`);
+      const settled = Math.abs(target.x - current.x) < 0.05 && Math.abs(target.y - current.y) < 0.05;
+      frame = settled ? 0 : requestAnimationFrame(step);
+    };
+
+    const wake = () => {
+      if (!frame) frame = requestAnimationFrame(step);
+    };
+
+    addEventListener(
+      'pointermove',
+      (event) => {
+        pointer = { x: event.clientX, y: event.clientY };
+        pointerInside = true;
+        wake();
+      },
+      { passive: true },
+    );
+    addEventListener('mouseout', (event) => {
+      if (event.relatedTarget) return;
+      pointerInside = false;
+      wake();
+    });
+  }
+</script>
+
 <style>
   .hero {
     padding-block: clamp(1rem, 3.5vw, 3rem) 0;
@@ -106,11 +233,151 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
     justify-content: space-between;
     gap: var(--space-4);
   }
-  .hero-avatar {
+  .hero-avatar-wrap {
     flex: none;
     width: clamp(7rem, 13vw, 13rem);
+    perspective: 40rem;
+  }
+  .hero-avatar {
+    display: block;
+    width: 100%;
     height: auto;
     border-radius: 50%;
+    transform-origin: 50% 90%;
+    transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    animation: clay-pop 0.6s steps(1, end) 0.95s backwards;
+  }
+  .hero-avatar-wrap:hover {
+    animation: clay-boil 0.25s steps(1, end) infinite;
+  }
+  @keyframes clay-pop {
+    0% { scale: 0; rotate: -10deg; }
+    14% { scale: 0.6 0.45; rotate: -6deg; }
+    28% { scale: 1.14 0.88; rotate: 4deg; }
+    42% { scale: 0.93 1.09; rotate: -2.5deg; }
+    57% { scale: 1.04 0.97; rotate: 1deg; }
+    71% { scale: 0.99 1.01; rotate: -0.5deg; }
+    100% { scale: 1; rotate: 0deg; }
+  }
+  @keyframes clay-boil {
+    0% { scale: 1.03; rotate: -1.5deg; translate: 0 0; }
+    33% { scale: 1.035 1.025; rotate: 1deg; translate: 1px -1px; }
+    66% { scale: 1.025 1.035; rotate: -0.5deg; translate: -1px 0; }
+  }
+  .hero-line {
+    display: block;
+  }
+  .ch {
+    position: relative;
+    display: inline-block;
+    transition:
+      translate 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
+      color 1.2s ease-out,
+      text-shadow 1.2s ease-out;
+    animation: forge-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 45ms) backwards;
+  }
+  .ch::after {
+    content: attr(data-ch);
+    position: absolute;
+    inset: 0;
+    color: #ffc94a;
+    text-shadow: 0 0 0.35em #ffb020, 0 0 0.1em #ffd76a;
+    opacity: 0;
+    pointer-events: none;
+    animation: forge-cool 1.5s ease-in calc(var(--i) * 45ms) backwards;
+  }
+  .ch:hover {
+    translate: 0 -0.06em;
+    color: var(--color-accent);
+    text-shadow: 0 0 0.3em color-mix(in srgb, var(--color-accent) 55%, transparent);
+    transition-duration: 0.12s;
+  }
+  @keyframes forge-rise {
+    from {
+      opacity: 0;
+      translate: 0 0.4em;
+      scale: 0.82 1.12;
+    }
+    60% {
+      opacity: 1;
+    }
+  }
+  @keyframes forge-cool {
+    0%,
+    25% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  :global(html.intro) {
+    overflow: hidden;
+  }
+  :global(html.intro body::before),
+  :global(html.intro-reveal body::before) {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(
+      circle at 50% 50%,
+      color-mix(in srgb, var(--color-accent) 16%, transparent),
+      transparent 60%
+    );
+    pointer-events: none;
+  }
+  :global(html.intro body::before) {
+    animation: intro-glow 2.4s ease-out both;
+  }
+  @keyframes intro-glow {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  :global(html.intro .site-header),
+  :global(html.intro .site-footer),
+  :global(html.intro main > :not(.hero)),
+  :global(html.intro .skip-link),
+  :global(html.intro) .hero-row {
+    opacity: 0;
+    visibility: hidden;
+  }
+  :global(html.intro) .hero-top {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(1rem, 4dvh, 2.5rem);
+    cursor: pointer;
+  }
+  :global(html.intro) .hero-name {
+    font-size: min(15vw, 19dvh);
+  }
+  :global(html.intro) .hero-avatar-wrap {
+    position: static;
+    width: min(32vw, 26dvh);
+  }
+  :global(html.intro-reveal .site-header),
+  :global(html.intro-reveal .site-footer),
+  :global(html.intro-reveal main > :not(.hero)),
+  :global(html.intro-reveal) .hero-row {
+    transition: opacity 0.7s ease-out 0.55s;
+  }
+  :global(html.intro-reveal body::before) {
+    animation: intro-glow 0.8s ease-in reverse both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ch,
+    .ch::after,
+    .hero-avatar,
+    .hero-avatar-wrap:hover {
+      animation: none;
+      transition: none;
+    }
+    .ch:hover {
+      translate: none;
+    }
   }
   .with-figure {
     display: grid;
@@ -133,7 +400,7 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
     letter-spacing: -0.045em;
     text-wrap: nowrap;
   }
-  .hero-name span:last-child {
+  .hero-line:last-child {
     padding-left: 0.04em;
   }
   .hero-row {
@@ -189,7 +456,7 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
     .hero-name {
       font-size: clamp(2.4rem, 13vw, 3.6rem);
     }
-    .hero-avatar {
+    .hero-avatar-wrap {
       position: absolute;
       top: -0.6rem;
       right: 0;

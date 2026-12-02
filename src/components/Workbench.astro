@@ -72,6 +72,11 @@ const slugs = projects.map((p) => p.id);
                   Demo
                 </a>
               )}
+              {p.data.links.site && (
+                <a class="button button-quiet" href={p.data.links.site}>
+                  Website
+                </a>
+              )}
               {p.data.links.code && (
                 <a class="button button-quiet" href={p.data.links.code}>
                   Code
@@ -262,14 +267,27 @@ const slugs = projects.map((p) => p.id);
     }
   }
 
-  if (stage && hasWebGL()) {
+  function afterIntro(start: () => void) {
+    const root = document.documentElement;
+    const introRunning = () => root.classList.contains('intro') || root.classList.contains('intro-reveal');
+    if (!introRunning()) return start();
+    const watcher = new MutationObserver(() => {
+      if (introRunning()) return;
+      watcher.disconnect();
+      start();
+    });
+    watcher.observe(root, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  if (stage) afterIntro(() => {
+    if (!hasWebGL()) return;
     init().catch((err) => {
       console.error('workbench failed', err);
       wb?.dispose();
       wb = null;
       stage.classList.remove('is-3d');
     });
-  }
+  });
 </script>
 
 <style>

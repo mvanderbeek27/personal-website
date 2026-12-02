@@ -3,8 +3,8 @@ title: Attention Galaxy
 short: Attention Galaxy
 order: 4
 oneLine: A live 3D galaxy of what Bluesky and Wikipedia are talking about right now.
-role: "[TODO Max: role]"
-dates: "[TODO Max: dates]"
+role: Solo personal project
+dates: Nov 2026 – present
 stack:
   - Python
   - model2vec
@@ -12,6 +12,7 @@ stack:
 metric: ~21,000 embeddings/s on 2 CPU threads
 links:
   demo: /galaxy/
+  code: https://github.com/mvanderbeek27/attention-galaxy
 featured: true
 codePublic: true
 ---
@@ -22,7 +23,7 @@ Streams of public posts and edits are too fast to read. A galaxy of topic cluste
 
 ## My role
 
-[TODO Max: role]
+A solo personal project. I built the backend, the topic clustering and the 3D frontend.
 
 ## What I built
 
@@ -42,8 +43,4 @@ Python, model2vec, React Three Fiber.
 ## Links
 
 - Demo (recorded hour): /galaxy/
-- Code: [TODO Max: repository URL]
-
-## What I'd do differently
-
-[TODO Max: one thing you would do differently]
+- Code: github.com/mvanderbeek27/attention-galaxy

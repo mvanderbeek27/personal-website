@@ -4,15 +4,16 @@ short: ScheduleBuild
 order: 2
 oneLine: Students bring conflict-free schedules to advising; advisors approve in the meeting; schools see demand.
 role: Founder and sole developer
-dates: "[TODO Max: dates]"
+dates: Sept 2026 – present
 stack:
   - Next.js
   - Vercel
   - Supabase
   - Postgres
   - Python
-metric: Pilot at Siena
-links: {}
+metric: In development, Siena first
+links:
+  site: https://www.schedulebuild.org/
 featured: true
 codePublic: false
 ---
@@ -35,7 +36,7 @@ Founder and sole developer.
 
 ## Result
 
-Running as a pilot at Siena. [TODO Max: usage numbers you can share]
+In development. No school uses it yet; Siena is the planned first school.
 
 ## Stack
 
@@ -43,8 +44,5 @@ Next.js on Vercel, Supabase (Postgres, auth, row-level security), Python catalog
 
 ## Links
 
-Code is private. [TODO Max: screenshots or short video with demo data only, and the public landing page URL]
-
-## What I'd do differently
-
-[TODO Max: one thing you would do differently]
+- Website: schedulebuild.org
+- Code is private. [TODO Max: screenshots or short video with demo data only]

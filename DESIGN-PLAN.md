@@ -108,12 +108,15 @@ Next project: Attention Galaxy
 
 Each card leads with its number, and the cards aren't identical: each one's number and role line differ in length, the cards have no shadows, and they're separated by space, not boxes ([[law-of-proximity]]).
 
-## Motion (one moment)
+## Motion
+
+- **Opening splash (Max asked for it to be the sole focus on open):** on the first home-page visit of a session, the name and avatar fill the screen, centered on a soft amber glow, with everything else hidden. After about 2.6 s they fly (FLIP) into their normal hero spots while the nav and the rest of the page fade in. Any click, key, wheel or touch skips straight to the flight. It doesn't run under reduced motion, when the URL has a hash (nav links from project pages), without JS, or again in the same session, so recruiters never wait twice.
+- **Hero intro (Max asked for an animated name and headshot):** the name's letters are forged in one by one: each rises in glowing amber and cools to ink over about 1.9 s. Only opacity and transforms animate (the glow is a pseudo-element copy that fades out), and the 3D desk waits until the intro has finished before loading, because both its three.js start-up and its first render froze the splash for about half a second each. Hovering a letter heats it back to amber and lifts it. The clay avatar pops in after the name as stop-motion (squash and stretch held on `steps(1)` frames, about 12 fps), "boils" like claymation while hovered, and tilts slightly toward the pointer on mouse and trackpad screens. Under `prefers-reduced-motion` the name and avatar are simply there.
 
 - **On load:** the router box's two example bars fill once, staggered by 120 ms, using `transform: scaleX` only.
 - **On a routed prompt:** the bars animate to their new widths in about 300 ms, and the chosen model's bar turns amber. The result must appear within the [[doherty-threshold]]; scoring is local, so it takes well under 50 ms.
 - **Page transitions:** cross-document view transitions between home and project pages, as an enhancement only (Firefox ignores them, which is fine).
-- **Nothing else moves:** no scroll reveals and no hover lifts. Under `prefers-reduced-motion` the bars appear at their final width.
+- **Nothing else moves:** no scroll reveals and no hover lifts outside the hero name. Under `prefers-reduced-motion` the bars appear at their final width.
 
 ## Easter egg
 

@@ -3,24 +3,27 @@ title: Receipt splitter
 short: Receipt splitter
 order: 6
 oneLine: Photo of a receipt in, a per-person split out, with the math checked by code.
-role: "[TODO Max: role]"
-dates: "[TODO Max: dates]"
+role: Personal project
+dates: Nov 2026
 stack:
+  - Next.js
+  - Vercel
+  - Neon Postgres
   - Claude Haiku
-  - Web app
 metric: Math checked in whole cents
-links: {}
+links:
+  code: https://github.com/mvanderbeek27/receipt-splitter
 featured: false
 codePublic: true
 ---
 
 ## Problem
 
-Splitting a restaurant or grocery receipt among roommates is tedious and easy to get wrong.
+Splitting a restaurant or grocery receipt among roommates is tedious and easy to get wrong, and I couldn't find an app that used modern AI to scan a receipt and split it.
 
 ## My role
 
-[TODO Max: role]
+A personal project, built by me for my roommates and me. It isn't a product, so nothing is built for scale.
 
 ## What I built
 
@@ -32,16 +35,19 @@ Splitting a restaurant or grocery receipt among roommates is tedious and easy to
 
 ## Result
 
-The receipt math is checked in whole cents, with one retry on a mismatch. [TODO Max: a short screen recording]
+The receipt math is checked in whole cents, with one retry on a mismatch.
+
+<video class="demo-video" controls muted playsinline preload="none" width="390" height="844" poster="/receipt/receipt-splitter-poster.webp" aria-label="Screen recording: scanning the sample receipt, fixing the flagged subtotal line, claiming items and closing the bill">
+  <source src="/receipt/receipt-splitter.webm" type="video/webm" />
+  <source src="/receipt/receipt-splitter.mp4" type="video/mp4" />
+</video>
+
+A 34-second run in demo mode with made-up roommates: the app flags a "Subtotal" line read as an item, the fix turns the check green, everyone claims their items, and closing the bill gives each person a total and a Venmo link.
 
 ## Stack
 
-Web app, Claude Haiku. [TODO Max: framework and hosting]
+Next.js on Vercel, Neon Postgres, Claude Haiku.
 
 ## Links
 
-[TODO Max: repository URL]
-
-## What I'd do differently
-
-[TODO Max: one thing you would do differently]
+- Code: github.com/mvanderbeek27/receipt-splitter

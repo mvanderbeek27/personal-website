@@ -1,6 +1,6 @@
 export const SITE_URL = 'https://maxwell-vanderbeek.me';
 export const NAME = 'Maxwell Vanderbeek';
-export const EMAIL = '[TODO Max: email]';
+export const EMAIL = 'mvanderbeek27@gmail.com';
 export const GITHUB = 'https://github.com/mvanderbeek27';
 export const LINKEDIN = 'https://linkedin.com/in/maxwell-vanderbeek';
 export const RESUME = '/resume.pdf';

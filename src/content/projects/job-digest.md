@@ -3,15 +3,16 @@ title: Job Digest
 short: Job Digest
 order: 5
 oneLine: A daily pipeline that finds new-grad jobs, scores them against my resume and tailors a resume for the best matches.
-role: "[TODO Max: role]"
-dates: "[TODO Max: dates]"
+role: Solo project
+dates: Nov 2026
 stack:
   - Python
   - GitHub Actions
   - Claude Haiku
   - Claude Sonnet
-metric: Runs daily on GitHub Actions
-links: {}
+metric: 456 new postings scored in its first two weeks
+links:
+  code: https://github.com/mvanderbeek27/job-digest
 featured: false
 codePublic: true
 ---
@@ -22,7 +23,7 @@ Finding new-grad and intern roles in CS, ML, AI and data means checking many lis
 
 ## My role
 
-[TODO Max: role]
+A solo project. I designed and built the whole pipeline.
 
 ## What I built
 
@@ -33,7 +34,7 @@ Finding new-grad and intern roles in CS, ML, AI and data means checking many lis
 
 ## Result
 
-Runs daily on GitHub Actions. [TODO Max: any numbers you want to show, and a sample digest]
+It has run every morning since November 18, 2026. In its first two weeks it scored 456 new postings against my resume and built tailored resumes on 10 of those days.
 
 ## Stack
 
@@ -41,8 +42,4 @@ Python, GitHub Actions, Claude Haiku, Claude Sonnet.
 
 ## Links
 
-[TODO Max: repository URL, once your resume and contact details are removed from the repo]
-
-## What I'd do differently
-
-[TODO Max: one thing you would do differently]
+- Code: github.com/mvanderbeek27/job-digest

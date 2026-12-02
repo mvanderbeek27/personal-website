@@ -147,6 +147,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   const loops = createLoops(gltf.scene, scene);
   if (opts.reducedMotion) restPose(loops);
+  await renderer.compileAsync(scene, camera);
 
   const surroundings = ['room', 'bench']
     .map((name) => gltf.scene.getObjectByName(name))

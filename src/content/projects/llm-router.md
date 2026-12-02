@@ -3,7 +3,7 @@ title: Difficulty-aware LLM router
 short: LLM router
 order: 3
 oneLine: Sends each prompt to the smallest model that can answer it well.
-role: Researcher
+role: Undergraduate research assistant, sole developer
 dates: Summer 2026, Siena University
 stack:
   - Python
@@ -24,7 +24,7 @@ Running the largest model on every prompt wastes energy, because many prompts ar
 
 ## My role
 
-Summer 2026 research at Siena, with faculty Dr. Ting Liu and Dr. Kate Meierdiercks, in the "The Ethical Implications of AI" program. [TODO Max: confirm your exact role and what was solo versus shared]
+I designed and built the whole project myself: the energy measurements, the difficulty models, the router and the routing experiment. Dr. Ting Liu and Dr. Kate Meierdiercks were my faculty advisors, in Siena's Summer 2026 "The Ethical Implications of AI" program.
 
 ## What I built
 
@@ -35,7 +35,7 @@ Summer 2026 research at Siena, with faculty Dr. Ting Liu and Dr. Kate Meierdierc
 
 ## Result
 
-The router cut generation energy by about 37% compared with always using the largest model, over 19,952 held-out prompts. [TODO Max: quality-loss numbers to show next to the 37%]
+The router cut generation energy by about 37% compared with always using the largest model, over 19,952 held-out prompts. Both were held to the same quality bar: 90% of prompts reach a model at least as large as their difficulty calls for. That bar comes from a difficulty score rather than graded answers, so grading the answers themselves is the next check.
 
 ## Stack
 
@@ -47,4 +47,4 @@ Python, TF-IDF plus Ridge regression, Ollama, NVML, CodeCarbon.
 
 ## What I'd do differently
 
-[TODO Max: one thing you would do differently]
+I'd analyze the model outputs more closely to see whether there's more room to optimize. With more funding, I'd also test whether the savings change across CPUs with more threads and cores.

@@ -26,14 +26,13 @@ Readers of online news need help judging whether a story is trustworthy. The NIS
 
 ## My role
 
-Co-developer of the system, with Sauer and Lim (paper co-authors). [TODO Max: which parts of the TREC pipeline were yours]
+I co-developed the system with Andrew Sauer, the paper's first author. I built the byte-level JSON skimming over the MS MARCO files, the fine-tuned BERT classifier and the FAISS semantic search. Andrew built the FastAPI search service and its Docker setup. We built the rest of the pipeline together.
 
 ## What I built
 
-- A retrieval-augmented generation system that writes cited reports about online news articles.
-- Semantic search over the 11M-document MS MARCO V2.1 collection, using FAISS.
-- A pipeline that integrates BART summarization, GPT-4.1 question generation, a fine-tuned BERT classifier and cross-encoder evidence filtering.
-- [TODO Max: confirm which of these components you personally built]
+- Semantic search over the 11M-document MS MARCO V2.1 collection, using FAISS, with byte-level JSON skimming to read the collection's files.
+- A fine-tuned BERT classifier, trained on GPT-labeled questions with class weighting and k-fold validation.
+- With Andrew: the rest of a pipeline that writes cited reports about online news, using BART summarization, GPT-4.1 question generation and cross-encoder evidence filtering.
 
 ## Result
 
@@ -50,4 +49,4 @@ Python, FAISS, BART, GPT-4.1, fine-tuned BERT, cross-encoder.
 
 ## What I'd do differently
 
-[TODO Max: one thing you would do differently]
+I'd move the pipeline to current models, such as the newest Claude models, and pick a model suited to each step instead of one general model for everything. I'd also batch the work so each call makes better use of the context window.

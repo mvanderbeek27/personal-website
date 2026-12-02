@@ -18,7 +18,7 @@ const projects = defineCollection({
         demo: z.string().optional(),
         site: z.url().optional(),
         code: z.url().optional(),
-        paper: z.string().optional(),
+        paper: z.url().optional(),
       })
       .default({}),
     featured: z.boolean(),

@@ -309,6 +309,16 @@ body {
   font-size: 1.25rem;
 }
 
+.project-body img {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+  margin-block: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+}
+
 .site-footer {
   padding-block: var(--space-4);
   border-top: 1px solid var(--color-border);

@@ -82,6 +82,11 @@ const slugs = projects.map((p) => p.id);
                   Code
                 </a>
               )}
+              {p.data.links.paper && (
+                <a class="button button-quiet" href={p.data.links.paper}>
+                  Paper
+                </a>
+              )}
             </div>
           </article>
         ))

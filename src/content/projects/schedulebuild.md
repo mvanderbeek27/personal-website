@@ -34,6 +34,16 @@ Founder and sole developer.
 - Auth and row-level security on Supabase (Postgres) so each user sees only their own data.
 - A Python catalog scraper that loads course data.
 
+## Screenshots
+
+These come from the product walkthrough on schedulebuild.org. Wrenfield College and its students are made up, so no real student data is shown.
+
+![A student's course list for spring with five courses, a 12 to 18 credit range and Fridays off: 6 of 569 possible schedules fit, sorted with the fewest days first.](../../assets/projects/schedulebuild/student.png)
+
+![An advisor's view of one student: three schedules she saved before the meeting, the first shown on a weekly calendar, and an "Approve for Maya" button.](../../assets/projects/schedulebuild/advisor.png)
+
+![A school's demand view: CHEM 112 has 68 approved students for 60 seats, and a bar chart shows how many students are searching for each course.](../../assets/projects/schedulebuild/school.png)
+
 ## Result
 
 In development. No school uses it yet; Siena is the planned first school.
@@ -45,4 +55,4 @@ Next.js on Vercel, Supabase (Postgres, auth, row-level security), Python catalog
 ## Links
 
 - Website: schedulebuild.org
-- Code is private. [TODO Max: screenshots or short video with demo data only]
+- Code is private.

@@ -57,4 +57,4 @@ Python, GTK 3 and Cairo for the panel and map, Gio file monitors, Claude Code ho
 
 ## What I'd do differently
 
-[TODO Max: one or two sentences on what you'd change.]
+I'd build the phone controls on Claude's Agent SDK instead of driving the Claude app's own window. Starting an agent from my phone works by typing into that window and finding its buttons by their pixels, so any change to the app's layout can break it.

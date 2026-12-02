@@ -168,6 +168,10 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
       spin('galaxy', Y, t * (highlighted.has('attention-galaxy') ? 1.2 : 0.35));
       spin('coin', Y, t * 7);
 
+      const talkCycle = highlighted.has('agent-huddle') ? 1.6 : 3.2;
+      const talking = (t % talkCycle) / talkCycle < 0.45;
+      shift('huddle-talk', 0, talking ? 0.03 * Math.abs(Math.sin(t * 9)) : 0, 0);
+
       const w = t * 0.6;
       shift('lens', 0.3 + 0.18 * Math.cos(w), 0.14 + 0.015 * Math.sin(w * 2), -(0.2 + 0.12 * Math.sin(w)));
 

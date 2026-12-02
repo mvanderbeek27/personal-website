@@ -33,6 +33,7 @@ PROJECTS = [
     ("attention-galaxy", (-2.5, 0.95)),
     ("job-digest", (2.45, 1.05)),
     ("receipt-splitter", (2.45, -1.2)),
+    ("agent-huddle", (0.1, 0.0)),
 ]
 
 
@@ -345,6 +346,46 @@ def build_receipts(m, g):
     cyl("coin-spinning", 0.1, 0.022, (0, 0, 0), m["coin"], spinner, rot=(math.pi / 2, 0, 0), verts=28, bevel=0.004)
 
 
+def buddy(name, loc, rz, mat, m, parent):
+    b = pivot(name, loc, parent, rot=(0, 0, rz))
+    box(f"{name}-body", (0.17, 0.13, 0.15), (0, 0, 0.115), mat, b, bevel=0.006)
+    for x in (-0.04, 0.04):
+        box(f"{name}-eye{x}", (0.025, 0.006, 0.035), (x, -0.066, 0.13), m["ink"], b, bevel=0)
+        box(f"{name}-leg{x}", (0.035, 0.05, 0.04), (x * 1.2, 0, 0.02), mat, b, bevel=0)
+    for x in (-0.1, 0.1):
+        box(f"{name}-arm{x}", (0.03, 0.05, 0.05), (x, 0, 0.1), mat, b, bevel=0)
+    return b
+
+
+def build_huddle(m, g):
+    box("huddle-stand", (0.36, 0.2, 0.025), (0, 0.32, 0.0125), m["ink"], g, bevel=0.008)
+    box("huddle-neck", (0.05, 0.03, 0.14), (0, 0.36, 0.09), m["quiet"], g, bevel=0)
+    tilt = (-0.18, 0, 0)
+    panel = pivot("huddle-panel", (0, 0.36, 0.42), g, rot=tilt)
+    box("huddle-card", (0.82, 0.035, 0.52), (0, 0, 0), m["ink"], panel, bevel=0.025)
+    rows = [(m["teal_light"], 0.62), (m["sage"], 0.4), (m["amber_glow"], 0.75), (m["teal_light"], 1.0)]
+    for i, (mat, done) in enumerate(rows):
+        z = 0.17 - i * 0.11
+        box(f"huddle-row{i}-icon", (0.06, 0.006, 0.06), (-0.32, -0.02, z), mat, panel, bevel=0)
+        box(f"huddle-row{i}-text", (0.4, 0.006, 0.018), (-0.04, -0.02, z + 0.015), m["quiet"], panel, bevel=0)
+        box(f"huddle-row{i}-track", (0.5, 0.004, 0.012), (0.01, -0.019, z - 0.022), m["quiet"], panel, bevel=0)
+        fill = 0.5 * done
+        box(f"huddle-row{i}-bar", (fill, 0.006, 0.012), (-0.24 + fill / 2, -0.021, z - 0.022),
+            m["amber_glow"] if mat is m["amber_glow"] else m["teal_glow"], panel, bevel=0)
+    box("huddle-row2-edge", (0.012, 0.006, 0.09), (-0.39, -0.021, 0.17 - 2 * 0.11), m["amber_glow"], panel, bevel=0)
+    crew = [(-0.42, -0.05, 0.35, m["teal"]), (-0.16, -0.2, 0.12, m["sage"]),
+            (0.16, -0.2, -0.12, m["teal_light"])]
+    for i, (x, y, rz, mat) in enumerate(crew):
+        buddy(f"huddle-buddy{i}", (x, y, 0), rz, mat, m, g)
+    talker = pivot("anim-huddle-talk", (0.42, -0.05, 0), g)
+    buddy("huddle-buddy-amber", (0, 0, 0), -0.35, m["amber"], m, talker)
+    bubble = pivot("huddle-bubble", (0.05, 0, 0.36), talker, rot=(0, 0, -0.35))
+    box("huddle-bubble-card", (0.14, 0.02, 0.13), (0, 0, 0), m["paper"], bubble, bevel=0.015)
+    box("huddle-bubble-tail", (0.03, 0.018, 0.03), (-0.04, 0, -0.07), m["paper"], bubble, rot=(0, 0.7, 0), bevel=0)
+    box("huddle-bubble-bang", (0.022, 0.012, 0.06), (0, -0.01, 0.015), m["amber"], bubble, bevel=0)
+    box("huddle-bubble-dot", (0.022, 0.012, 0.02), (0, -0.01, -0.04), m["amber"], bubble, bevel=0)
+
+
 def rod(name, a, b, r, mat, parent):
     a, b = Vector(a), Vector(b)
     d = b - a
@@ -408,6 +449,7 @@ BUILDERS = {
     "attention-galaxy": build_galaxy,
     "job-digest": build_job_digest,
     "receipt-splitter": build_receipts,
+    "agent-huddle": build_huddle,
 }
 
 FOCUS = {
@@ -417,6 +459,7 @@ FOCUS = {
     "attention-galaxy": (0.0, 0.0, 0.55),
     "job-digest": (0.0, -0.1, 0.65),
     "receipt-splitter": (0.15, -0.15, 0.25),
+    "agent-huddle": (0.0, 0.05, 0.3),
 }
 
 VIEW_DIR = Vector((0.62, -1.0, 0.78)).normalized()

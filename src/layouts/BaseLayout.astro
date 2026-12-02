@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import '../styles/motion.css';
 import { NAME, SITE_URL, OG_IMAGE, RESUME, GITHUB } from '../site';
 
 interface Props {
@@ -49,6 +50,7 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
           <li><a href="/#volunteering">Volunteering</a></li>
           <li><a href="/#about">About</a></li>
           <li><a href="/#contact">Contact</a></li>
+          <li class="nav-indicator" aria-hidden="true" data-nav-indicator></li>
         </ul>
       </nav>
     </header>
@@ -60,5 +62,155 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
         <a href={RESUME}>Resume</a> · <a href={GITHUB}>GitHub</a>
       </p>
     </footer>
+    <script>
+      const REVEAL_TARGETS = [
+        '.router-toy > *',
+        'main > section[id] > h2',
+        '.with-figure > *',
+        '.vol-head',
+        '.vol-photo',
+        '.project-hero',
+        'main > h1',
+        'main > p',
+        'main > .link-row',
+        '.project-body > *',
+      ].join(',');
+
+      const root = document.documentElement;
+      const header = document.querySelector<HTMLElement>('.site-header');
+      const indicator = document.querySelector<HTMLElement>('[data-nav-indicator]');
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const onHome = location.pathname === '/';
+      const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.site-header ul a')];
+      const sections = navLinks
+        .map((link) => ({ link, section: document.getElementById(link.hash.slice(1)) }))
+        .filter((entry): entry is { link: HTMLAnchorElement; section: HTMLElement } => !!entry.section);
+
+      function afterIntro(start: () => void) {
+        const running = () => root.classList.contains('intro') || root.classList.contains('intro-reveal');
+        if (!running()) return start();
+        const watcher = new MutationObserver(() => {
+          if (running()) return;
+          watcher.disconnect();
+          start();
+        });
+        watcher.observe(root, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      const REVEAL_SETTLE_MS = 1400;
+      const waiting = new Set<HTMLElement>();
+
+      function finishReveal(el: HTMLElement) {
+        waiting.delete(el);
+        el.classList.add('is-in');
+        setTimeout(() => {
+          delete el.dataset.reveal;
+          el.classList.remove('is-in');
+          el.style.removeProperty('--reveal-i');
+        }, REVEAL_SETTLE_MS);
+      }
+
+      function startReveals() {
+        const all = [...document.querySelectorAll<HTMLElement>(REVEAL_TARGETS)];
+        const targets = all.filter((el) => !all.some((other) => other !== el && other.contains(el)));
+        if (!targets.length || !('IntersectionObserver' in window)) return;
+        const pending = targets.filter((el) => el.getBoundingClientRect().bottom > 0);
+        for (const el of pending) {
+          const siblings = [...(el.parentElement?.children ?? [])].filter((s) => pending.includes(s as HTMLElement));
+          el.style.setProperty('--reveal-i', String(Math.min(siblings.indexOf(el), 4)));
+          el.dataset.reveal = '';
+        }
+        root.classList.add('motion');
+        const seen = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const above = entry.boundingClientRect.bottom <= 0;
+              if (!entry.isIntersecting && !above) continue;
+              seen.unobserve(entry.target);
+              if (waiting.has(entry.target as HTMLElement)) finishReveal(entry.target as HTMLElement);
+            }
+          },
+          { rootMargin: '0px 0px -8% 0px', threshold: 0 },
+        );
+        pending.forEach((el) => {
+          waiting.add(el);
+          seen.observe(el);
+        });
+      }
+
+      function anchoredLink(): HTMLAnchorElement | null {
+        const picked = sections.find(({ link }) => link.hash === location.hash);
+        if (!picked || !header) return null;
+        const gap = picked.section.getBoundingClientRect().top - header.offsetHeight;
+        return Math.abs(gap) < 24 ? picked.link : null;
+      }
+
+      function currentLink(): HTMLAnchorElement | null {
+        const anchored = anchoredLink();
+        if (anchored) return anchored;
+        const line = window.innerHeight * 0.25;
+        let current: HTMLAnchorElement | null = null;
+        for (const { link, section } of sections) {
+          if (section.getBoundingClientRect().top <= line) current = link;
+        }
+        const scrolled = window.scrollY > 0;
+        const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+        if (scrolled && atBottom && sections.length) {
+          const picked = sections.find(({ link }) => link.hash === location.hash);
+          const pickedOnScreen = picked && picked.section.getBoundingClientRect().top < window.innerHeight;
+          current = pickedOnScreen ? picked.link : sections[sections.length - 1].link;
+        }
+        return current;
+      }
+
+      let shownLink: HTMLAnchorElement | null = null;
+
+      function placeIndicator() {
+        const current = onHome ? currentLink() : null;
+        if (current !== shownLink) {
+          shownLink?.removeAttribute('aria-current');
+          current?.setAttribute('aria-current', 'location');
+        }
+        if (!indicator) {
+          shownLink = current;
+          return;
+        }
+        if (!current) {
+          indicator.classList.remove('is-on');
+          shownLink = null;
+          return;
+        }
+        const firstShow = !indicator.classList.contains('is-on');
+        indicator.classList.toggle('is-jumping', firstShow);
+        indicator.style.width = `${current.offsetWidth}px`;
+        indicator.style.top = `${current.offsetTop + current.offsetHeight - 9}px`;
+        indicator.style.translate = `${current.offsetLeft}px 0`;
+        indicator.classList.add('is-on');
+        shownLink = current;
+      }
+
+      let queued = false;
+      function update() {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => {
+          queued = false;
+          header?.classList.toggle('is-scrolled', window.scrollY > 8);
+          if (header) root.style.setProperty('--header-h', `${header.offsetHeight}px`);
+          placeIndicator();
+          for (const el of waiting) {
+            if (el.getBoundingClientRect().bottom <= 0) finishReveal(el);
+          }
+        });
+      }
+
+      window.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      window.addEventListener('pageshow', update);
+      window.addEventListener('hashchange', update);
+      document.fonts?.ready.then(update);
+      update();
+      if (!calm) afterIntro(startReveals);
+    </script>
   </body>
 </html>

@@ -116,7 +116,7 @@ Each card leads with its number, and the cards aren't identical: each one's numb
 - **On load:** the router box's two example bars fill once, staggered by 120 ms, using `transform: scaleX` only.
 - **On a routed prompt:** the bars animate to their new widths in about 300 ms, and the chosen model's bar turns amber. The result must appear within the [[doherty-threshold]]; scoring is local, so it takes well under 50 ms.
 - **Page transitions:** cross-document view transitions between home and project pages, as an enhancement only (Firefox ignores them, which is fine).
-- **Nothing else moves:** no scroll reveals and no hover lifts outside the hero name. Under `prefers-reduced-motion` the bars appear at their final width.
+- **Ample motion everywhere else (Max, 2026-12-01: "make sure everything has ample motion on the page"):** this replaces the earlier "nothing else moves" rule. Nav links smooth-scroll to their section, and the sticky nav (frosted once scrolled) slides an amber underline to the section in view. Content blocks fade and rise in once as they scroll into view, staggered 90 ms per sibling; figurines pop in as stop-motion like the avatar and wiggle on hover. Buttons lift on hover and press in on click, links thicken their underline, volunteering photos zoom slightly, and pages cross-fade with view transitions. It all lives in `src/styles/motion.css` plus the script in `BaseLayout.astro`. Reveals start only after the intro splash, animate only opacity and translate (no layout shift), and are skipped when JS is off. Under `prefers-reduced-motion` everything is static and anchors jump.
 
 ## Easter egg
 

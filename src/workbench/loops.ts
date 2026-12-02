@@ -1,5 +1,6 @@
 import {
   DoubleSide,
+  Group,
   Mesh,
   MeshStandardMaterial,
   Object3D,
@@ -69,13 +70,16 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
   rigs.get('steam')?.obj.getWorldPosition(steamOrigin);
   const puffGeometry = new SphereGeometry(0.07, 12, 8);
   const puffs: Mesh<SphereGeometry, MeshStandardMaterial>[] = [];
+  const steam = new Group();
+  steam.name = 'steam-puffs';
+  scene.add(steam);
   if (rigs.has('steam')) {
     for (let i = 0; i < PUFFS; i++) {
       const material = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0, depthWrite: false });
       const puff = new Mesh(puffGeometry, material);
       puff.castShadow = false;
       puff.receiveShadow = false;
-      scene.add(puff);
+      steam.add(puff);
       puffs.push(puff);
     }
   }
@@ -207,10 +211,8 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
     },
     dispose() {
       if (plane) plane.removeFromParent();
-      for (const puff of puffs) {
-        puff.removeFromParent();
-        puff.material.dispose();
-      }
+      steam.removeFromParent();
+      for (const puff of puffs) puff.material.dispose();
       puffGeometry.dispose();
     },
   };

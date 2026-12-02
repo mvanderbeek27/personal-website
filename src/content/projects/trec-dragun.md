@@ -16,6 +16,10 @@ metric: 15% above the field median on supportive evidence
 links:
   code: https://github.com/Syndicate-International/TREC2025
   paper: https://trec.nist.gov/pubs/trec34/papers/SCIAI.dragun.2.pdf
+preview:
+  kind: image
+  src: ../../assets/projects/trec-dragun/paper.png
+  alt: First page of the TREC 2025 DRAGUN paper by Andrew Sauer, Max Vanderbeek and Dr. Darren Lim, with its abstract.
 featured: true
 codePublic: true
 ---

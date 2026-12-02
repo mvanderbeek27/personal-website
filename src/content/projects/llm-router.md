@@ -14,6 +14,12 @@ stack:
 metric: 37% less generation energy than always using the largest model
 links:
   code: https://github.com/mvanderbeek27/LLM_Router
+preview:
+  kind: video
+  src: /router-clip/router.mp4
+  poster: /router-clip/router-poster.webp
+  frame: wide-bottom
+  alt: Screen recording of the router sending prompts to different model sizes, with the energy each uses.
 featured: true
 codePublic: true
 ---

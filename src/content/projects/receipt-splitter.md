@@ -13,6 +13,12 @@ stack:
 metric: Math checked in whole cents
 links:
   code: https://github.com/mvanderbeek27/receipt-splitter
+preview:
+  kind: video
+  src: /receipt/receipt-splitter.mp4
+  poster: /receipt/receipt-splitter-poster.webp
+  frame: phone
+  alt: Screen recording of the phone app scanning a receipt and splitting it.
 featured: false
 codePublic: true
 ---

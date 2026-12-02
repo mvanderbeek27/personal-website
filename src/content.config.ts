@@ -4,7 +4,7 @@ import { z } from 'astro/zod';
 
 const projects = defineCollection({
   loader: glob({ pattern: '*.md', base: './src/content/projects' }),
-  schema: z.object({
+  schema: ({ image }) => z.object({
     title: z.string(),
     short: z.string(),
     order: z.number().int().positive(),
@@ -21,6 +21,18 @@ const projects = defineCollection({
         paper: z.url().optional(),
       })
       .default({}),
+    preview: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('image'), src: image(), alt: z.string() }),
+        z.object({
+          kind: z.literal('video'),
+          src: z.string(),
+          poster: z.string(),
+          frame: z.enum(['wide', 'wide-bottom', 'phone']),
+          alt: z.string(),
+        }),
+      ])
+      .optional(),
     featured: z.boolean(),
     codePublic: z.boolean(),
   }),

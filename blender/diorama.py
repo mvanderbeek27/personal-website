@@ -10,6 +10,7 @@ from mathutils import Matrix, Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "public", "diorama")
 BLEND = os.path.join(ROOT, "blender", "diorama.blend")
+AVATAR_IMAGE = os.path.join(ROOT, "src", "assets", "figures", "avatar.jpg")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SAMPLES = int(os.environ.get("DIORAMA_SAMPLES", "96"))
 
@@ -96,7 +97,7 @@ def mats():
         "wool": material("wool", "#F7F5EE", 1.0),
         "cloud": material("cloud", "#FFFFFF", 1.0, emit=0.6),
         "sun_disc": material("sun_disc", "#FFE7A8", 0.5, emit=2.0),
-        "marble": material("marble", "#F2EFE9", 0.32),
+        "marble": material("marble", "#ECE7DE", 0.42),
     }
 
 
@@ -168,6 +169,56 @@ def pivot(name, loc, parent=None, rot=(0, 0, 0)):
     if parent:
         empty.parent = parent
     return empty
+
+
+def mesh_object(name, bm, mat, parent, smooth=False, bevel=0):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    finish(obj, mat, parent, bevel)
+    for poly in obj.data.polygons:
+        poly.use_smooth = smooth or bool(bevel)
+    if bevel:
+        obj.modifiers["bevel"].harden_normals = True
+    return obj
+
+
+def prism_into(bm, points, y0, y1):
+    front = [bm.verts.new((x, y0, z)) for x, z in points]
+    back = [bm.verts.new((x, y1, z)) for x, z in points]
+    for i in range(len(points)):
+        bm.faces.new((front[i - 1], front[i], back[i], back[i - 1]))
+    bm.faces.new(front)
+    bm.faces.new(back)
+
+
+def arch_profile(half_width, base_z, spring_z, segments=16):
+    arc = [(half_width * math.cos(math.pi * i / segments), spring_z + half_width * math.sin(math.pi * i / segments))
+           for i in range(segments + 1)]
+    return [(half_width, base_z)] + arc + [(-half_width, base_z)]
+
+
+def hollow_shell(name, outer, inner, y_front, y_back, wall, mat, lining, parent, bevel):
+    bm = bmesh.new()
+    outer_front = [bm.verts.new((x, y_front, z)) for x, z in outer]
+    outer_back = [bm.verts.new((x, y_back, z)) for x, z in outer]
+    inner_front = [bm.verts.new((x, y_front, z)) for x, z in inner]
+    inner_back = [bm.verts.new((x, y_back - wall, z)) for x, z in inner]
+    lining_faces = []
+    for i in range(len(outer)):
+        bm.faces.new((outer_front[i - 1], outer_front[i], outer_back[i], outer_back[i - 1]))
+        bm.faces.new((outer_front[i - 1], inner_front[i - 1], inner_front[i], outer_front[i]))
+        lining_faces.append(bm.faces.new((inner_front[i - 1], inner_back[i - 1], inner_back[i], inner_front[i])))
+    bm.faces.new(outer_back)
+    lining_faces.append(bm.faces.new(inner_back))
+    for face in lining_faces:
+        face.material_index = 1
+    obj = mesh_object(name, bm, mat, parent, bevel=bevel)
+    obj.data.materials.append(lining)
+    return obj
 
 
 def lines(prefix, parent, origin, width, rows, gap, mat, z, seed, rot=0.0):
@@ -308,12 +359,25 @@ def build_galaxy(m, g):
 def build_job_digest(m, g):
     cyl("mail-post", 0.05, 0.62, (0, 0.05, 0.31), m["ink"], g)
     box("mail-plate", (0.3, 0.3, 0.04), (0, 0.05, 0.02), m["ink"], g)
-    box("mail-body", (0.46, 0.78, 0.3), (0, 0, 0.77), m["teal"], g, bevel=0.02)
-    cyl("mail-roof", 0.23, 0.78, (0, 0, 0.92), m["teal"], g, rot=(math.pi / 2, 0, 0), verts=32, bevel=0.015)
-    box("mail-door", (0.42, 0.02, 0.34), (0, -0.4, 0.8), m["teal_light"], g, bevel=0.01)
-    for i, dz in enumerate((0.0, 0.035, 0.07)):
-        box(f"mail-letter{i}", (0.34, 0.26, 0.012), (0.02 * i, -0.47, 0.66 + dz), m["paper"], g,
-            rot=(0.15, 0, 0.05 * i), bevel=0.003)
+    wall, front_y = 0.025, -0.39
+    hollow_shell("mail-body", arch_profile(0.23, 0.62, 0.92), arch_profile(0.23 - wall, 0.62 + wall, 0.92),
+                 front_y, 0.39, wall, m["teal"], m["ink"], g, bevel=0.008)
+    hinge = pivot("mail-door-hinge", (0, front_y, 0.62), g, rot=(math.radians(97), 0, 0))
+    bm = bmesh.new()
+    prism_into(bm, arch_profile(0.225, 0.0, 0.3), -0.022, 0.0)
+    mesh_object("mail-door", bm, m["teal_light"], hinge, bevel=0.006)
+    floor_z = 0.62 + wall
+    box("mail-letter0", (0.34, 0.26, 0.012), (0.02, -0.17, floor_z + 0.006), m["paper"], g, rot=(0, 0, 0.08),
+        bevel=0.003)
+    box("mail-letter1", (0.32, 0.26, 0.012), (-0.03, -0.33, floor_z + 0.011), m["paper"], g, rot=(0.08, 0, -0.06),
+        bevel=0.003)
+    for i, (x, z, spin) in enumerate(((0.03, 0.2, 0.12), (-0.02, 0.27, -0.1))):
+        box(f"mail-letter{i + 2}", (0.32, 0.012, 0.22), (x, 0.006 + 0.012 * i, z), m["paper"], hinge,
+            rot=(0, spin, 0), bevel=0.003)
+        stamp_x = x + 0.1 * math.cos(spin) + 0.06 * math.sin(spin)
+        stamp_z = z - 0.1 * math.sin(spin) + 0.06 * math.cos(spin)
+        box(f"mail-letter{i + 2}-stamp", (0.05, 0.004, 0.06), (stamp_x, 0.014 + 0.012 * i, stamp_z), m["amber"],
+            hinge, rot=(0, spin, 0), bevel=0)
     flag = pivot("anim-flag", (0.25, 0.18, 0.84), g)
     box("mail-flag-arm", (0.03, 0.03, 0.42), (0, 0, 0.18), m["ink"], flag, bevel=0.005)
     box("mail-flag", (0.02, 0.2, 0.13), (0.01, -0.09, 0.33), m["amber"], flag, bevel=0.01)
@@ -431,11 +495,15 @@ def build_plane(m):
     obj.rotation_euler = (0.3, 0.08, 2.7)
 
 
+def build_mug(m, x, y):
+    cyl("mug", 0.17, 0.32, (x, y, 0.16), m["amber"], verts=28, bevel=0.02)
+    torus("mug-handle", 0.09, 0.025, (x + 0.17, y - 0.15, 0.17), m["amber"], rot=(math.pi / 2, 0, -0.7))
+    cyl("mug-coffee", 0.15, 0.01, (x, y, 0.29), m["ink"], verts=28, bevel=0)
+    pivot("anim-steam", (x, y, 0.32))
+
+
 def build_extras(m):
-    mug = cyl("mug", 0.17, 0.32, (-1.05, 0.2, 0.16), m["amber"], verts=28, bevel=0.02)
-    torus("mug-handle", 0.09, 0.025, (-0.88, 0.05, 0.17), m["amber"], rot=(math.pi / 2, 0, -0.7))
-    cyl("mug-coffee", 0.15, 0.01, (-1.05, 0.2, 0.29), m["ink"], verts=28, bevel=0)
-    pivot("anim-steam", (-1.05, 0.2, 0.32))
+    build_mug(m, -1.05, 0.2)
     build_cradle(m, pivot("cradle", (1.2, 0.05, 0), rot=(0, 0, 0.35)))
     build_plane(m)
     for i, (w, c) in enumerate(((0.95, "ink"), (0.85, "teal"), (0.9, "quiet"))):
@@ -830,7 +898,7 @@ def build_floor_props(m, room):
         foot = Vector((0.55 * math.cos(a), 0.55 * math.sin(a), 0))
         rod(f"stool-leg{i}", foot, top, 0.045, m["steel"], stool)
     torus("stool-ring", 0.45, 0.03, (0, 0, 0.8), m["steel"], stool)
-    build_bust(m, pivot("bust", (0, 0, 2.35), stool, rot=(0, 0, BUST_FACING)))
+    build_portrait(m, pivot("portrait", (0, 0, 2.35), stool, rot=(0, 0, PORTRAIT_FACING)))
     for i, (x, y, w, d, h, r) in enumerate(((7.0, -2.4, 1.2, 1.0, 0.9, 0.1), (7.1, -2.35, 0.9, 0.8, 0.7, -0.15),
                                              (6.9, -3.7, 1.0, 0.9, 0.8, 0.3))):
         z = FLOOR_Z + h / 2 + (0.9 if i == 1 else 0)
@@ -840,71 +908,54 @@ def build_floor_props(m, room):
     box("floor-mat", (8.2, 5.4, 0.03), (0, 0, FLOOR_Z + 0.015), m["quiet"], room, bevel=0.01)
 
 
-BUST_FACING = 0.985
+PORTRAIT_FACING = 0.985
+PORTRAIT_LEAN = math.radians(-10)
+PORTRAIT_BOOKS = (
+    ("ink", 0.66, 0.5, 0.11, 0.06),
+    ("teal", 0.6, 0.46, 0.1, -0.07),
+    ("amber", 0.56, 0.44, 0.09, 0.05),
+)
 
 
-def blob(name, loc, scale, mat, parent, segments=24, rot=(0, 0, 0)):
-    obj = sphere(name, 1.0, loc, mat, parent, segments)
-    obj.scale = scale
-    obj.rotation_euler = rot
-    return obj
+def build_book(name, cover, size, z, spin, m, parent):
+    width, depth, height = size
+    book = pivot(name, (0, 0, z), parent, rot=(0, 0, spin))
+    board = 0.016
+    for label, board_z in (("back", board / 2), ("front", height - board / 2)):
+        box(f"{name}-{label}", (width, depth, board), (0, 0, board_z), cover, book, bevel=0.005)
+    box(f"{name}-spine", (0.02, depth, height), (-width / 2 + 0.01, 0, height / 2), cover, book, bevel=0.005)
+    box(f"{name}-pages", (width - 0.04, depth - 0.03, height - 2 * board), (0.005, 0, height / 2), m["paper"], book,
+        bevel=0)
 
 
-def flat_tuft(name, base, normal, sweep, size, mat, parent):
-    y = normal.normalized()
-    z = (sweep - y * sweep.dot(y)).normalized()
-    x = y.cross(z)
-    obj = blob(name, base + z * size[2] * 0.6 + y * size[1] * 0.3, size, mat, parent, 12)
-    obj.rotation_euler = Matrix((x, y, z)).transposed().to_euler()
-    return obj
+def build_mortarboard(m, cap):
+    cyl("portrait-cap-crown", 0.1, 0.07, (0, 0, 0), m["ink"], cap, verts=20, bevel=0.008)
+    box("portrait-cap-board", (0.3, 0.3, 0.018), (0, 0, 0.044), m["ink"], cap, bevel=0.004)
+    cyl("portrait-cap-button", 0.018, 0.012, (0, 0, 0.058), m["amber"], cap, verts=12, bevel=0)
+    edge = Vector((0.15, -0.09, 0.056))
+    rod("portrait-cap-cord", (0, 0, 0.058), edge, 0.006, m["amber"], cap)
+    rod("portrait-cap-drop", edge, edge + Vector((0, 0, -0.11)), 0.006, m["amber"], cap)
+    cyl("portrait-cap-tassel", 0.016, 0.08, edge + Vector((0, 0, -0.14)), m["amber"], cap, verts=10, bevel=0)
 
 
-def build_bust(m, bust):
-    marble = m["marble"]
-    box("bust-socle", (0.42, 0.36, 0.1), (0, 0, 0.05), marble, bust, bevel=0.015)
-    box("bust-plaque", (0.22, 0.012, 0.045), (0, -0.186, 0.05), m["coin"], bust, bevel=0.004)
-    blob("bust-shoulders", (0, 0, 0.21), (0.28, 0.15, 0.15), marble, bust, 32)
-    box("bust-chest", (0.36, 0.2, 0.12), (0, 0, 0.16), marble, bust, bevel=0.04)
-    for side in (-1, 1):
-        box(f"bust-lapel{side}", (0.07, 0.025, 0.2), (side * 0.06, -0.15, 0.27), marble, bust,
-            rot=(0.3, 0, side * -0.4), bevel=0.01)
-    box("bust-collar", (0.14, 0.04, 0.045), (0, -0.1, 0.37), marble, bust, bevel=0.015)
-    box("bust-tie-knot", (0.04, 0.03, 0.035), (0, -0.13, 0.345), marble, bust, bevel=0.01)
-    box("bust-tie", (0.045, 0.02, 0.16), (0, -0.16, 0.28), marble, bust, rot=(0.25, 0, 0), bevel=0.008)
-    cyl("bust-neck", 0.072, 0.16, (0, -0.01, 0.44), marble, bust, verts=24, bevel=0)
-    head_c = Vector((0, -0.01, 0.65))
-    blob("bust-head", head_c, (0.15, 0.17, 0.2), marble, bust, 32)
-    blob("bust-jaw", head_c + Vector((0, -0.035, -0.1)), (0.105, 0.11, 0.08), marble, bust)
-    blob("bust-nose", head_c + Vector((0, -0.172, -0.035)), (0.026, 0.04, 0.06), marble, bust, 16, rot=(-0.2, 0, 0))
-    blob("bust-lips", head_c + Vector((0, -0.148, -0.105)), (0.038, 0.012, 0.009), marble, bust, 16)
-    for side in (-1, 1):
-        blob(f"bust-brow{side}", head_c + Vector((side * 0.058, -0.158, 0.04)), (0.045, 0.016, 0.012), marble,
-             bust, 16, rot=(0, side * -0.12, 0))
-        blob(f"bust-lid{side}", head_c + Vector((side * 0.056, -0.15, 0.003)), (0.03, 0.012, 0.016), marble, bust, 16)
-        blob(f"bust-ear{side}", head_c + Vector((side * 0.148, 0.005, -0.015)), (0.02, 0.036, 0.055), marble, bust, 16)
-    cap_c = head_c + Vector((0, 0.015, 0.07))
-    cap = Vector((0.158, 0.18, 0.15))
-    blob("bust-hair-cap", cap_c, tuple(cap), marble, bust, 32)
-    rnd = random.Random(8)
-    count = 0
-    for ring, (lift, n) in enumerate(((1.25, 5), (0.85, 9), (0.45, 12), (0.1, 10))):
-        for k in range(n):
-            a = 2 * math.pi * (k + rnd.uniform(-0.25, 0.25)) / n + ring * 0.4
-            d = Vector((math.cos(a) * math.cos(lift), math.sin(a) * math.cos(lift), math.sin(lift)))
-            if d.y < -0.25 and d.z < 0.35:
-                continue
-            base = cap_c + Vector((d.x * cap.x, d.y * cap.y, d.z * cap.z))
-            normal = Vector((d.x / cap.x, d.y / cap.y, d.z / cap.z))
-            sweep = Vector((rnd.uniform(-0.5, 0.5) + d.x * 0.6, -1.0, -0.35 + rnd.uniform(-0.2, 0.2)))
-            size = (rnd.uniform(0.03, 0.042), 0.016, rnd.uniform(0.06, 0.085))
-            flat_tuft(f"bust-hair{count}", base, normal, sweep, size, marble, bust)
-            count += 1
-    for i, dx in enumerate((-0.085, -0.03, 0.025, 0.08)):
-        d = Vector((dx / cap.x, -0.8, 0.35)).normalized()
-        base = cap_c + Vector((d.x * cap.x, d.y * cap.y, d.z * cap.z))
-        normal = Vector((d.x / cap.x, d.y / cap.y, d.z / cap.z))
-        flat_tuft(f"bust-fringe{i}", base, normal, Vector((rnd.uniform(-0.3, 0.3), -0.3, -1.0)),
-                  (0.034, 0.016, 0.07), marble, bust)
+def build_portrait(m, portrait):
+    top = 0.0
+    for i, (cover, width, depth, height, spin) in enumerate(PORTRAIT_BOOKS):
+        build_book(f"portrait-book{i}", m[cover], (width, depth, height), top, spin, m, portrait)
+        top += height
+    stand = pivot("portrait-stand", (-0.03, -0.02, top), portrait, rot=(PORTRAIT_LEAN, 0, 0))
+    box("portrait-frame", (0.44, 0.035, 0.46), (0, 0, 0.23), m["ink"], stand, bevel=0.01)
+    box("portrait-mat", (0.38, 0.006, 0.4), (0, -0.019, 0.23), m["paper"], stand, bevel=0)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.026, 0.23), rotation=(math.pi / 2, 0, 0))
+    photo = bpy.context.object
+    photo.name = "photo-avatar"
+    photo.scale = (0.33, 0.33, 1)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    finish(photo, m["paper"], stand, 0)
+    box("portrait-strut", (0.07, 0.015, 0.34), (0, 0.092, 0.177), m["ink"], stand, rot=(math.radians(26), 0, 0),
+        bevel=0.004)
+    build_mortarboard(m, pivot("portrait-cap", (0.19, 0.0, 0.478), stand, rot=(0.2, 0.42, 0.3)))
+
 
 
 def build_room(m):
@@ -987,6 +1038,20 @@ def focus_point(slug):
     return (xy[0] + f[0], xy[1] + f[1], f[2])
 
 
+def texture_portrait_for_renders():
+    photo = bpy.data.objects["photo-avatar"]
+    printed = bpy.data.materials.new("avatar-print")
+    printed.use_nodes = True
+    nodes, links = printed.node_tree.nodes, printed.node_tree.links
+    image = nodes.new("ShaderNodeTexImage")
+    image.image = bpy.data.images.load(AVATAR_IMAGE, check_existing=True)
+    shader = nodes["Principled BSDF"]
+    shader.inputs["Roughness"].default_value = 0.9
+    links.new(image.outputs["Color"], shader.inputs["Base Color"])
+    photo.data.materials.clear()
+    photo.data.materials.append(printed)
+
+
 def render_poster(scene, path):
     setup_render(scene, 1800, 1100)
     camera(scene, (0, -0.15, 0.3), 12.2, lens=50)
@@ -1035,10 +1100,13 @@ def main():
             obj.hide_render = True
     for obj in [bpy.data.objects["anim-chicken"], *bpy.data.objects["anim-chicken"].children_recursive]:
         obj.hide_render = True
+    if ARGS != ["glb"]:
+        texture_portrait_for_renders()
     if "poster" in ARGS or not ARGS:
         render_poster(scene, os.path.join(OUT, "poster.webp"))
     if "closeups" in ARGS or not ARGS:
         render_closeups(scene)
 
 
-main()
+if __name__ == "__main__":
+    main()

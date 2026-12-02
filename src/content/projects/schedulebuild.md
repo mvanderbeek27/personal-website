@@ -11,9 +11,15 @@ stack:
   - Supabase
   - Postgres
   - Python
-metric: In development, Siena first
+metric: In development
 links:
   site: https://www.schedulebuild.org/
+preview:
+  kind: video
+  src: /schedulebuild-clip/schedulebuild.mp4
+  poster: /schedulebuild-clip/schedulebuild-poster.webp
+  frame: wide
+  alt: Screen recording with a made-up student, picking five courses, generating 569 conflict-free schedules, then keeping Friday free to leave 7.
 featured: true
 codePublic: false
 ---
@@ -46,7 +52,7 @@ These come from the product walkthrough on [schedulebuild.org](https://www.sched
 
 ## Result
 
-In development. No school uses it yet; Siena is the planned first school.
+In development. No school uses it yet.
 
 ## Stack
 

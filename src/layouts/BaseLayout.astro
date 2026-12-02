@@ -75,7 +75,7 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
         'main > p',
         'main > .link-row',
         '.project-body > *',
-        '.project-entry',
+        '.project-card',
       ].join(',');
 
       function storedView(): string | null {
@@ -86,21 +86,34 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
         }
       }
 
-      if (location.pathname !== '/' && storedView() !== 'quick') {
+      function keepTourLinks() {
+        if (location.pathname === '/' || storedView() === 'quick') return;
         for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href^="/#"]')) {
           link.href = `/tour/${link.getAttribute('href')!.slice(1)}`;
         }
       }
 
       const root = document.documentElement;
-      const header = document.querySelector<HTMLElement>('.site-header');
-      const indicator = document.querySelector<HTMLElement>('[data-nav-indicator]');
+      let header: HTMLElement | null = null;
+      let indicator: HTMLElement | null = null;
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.site-header ul a')];
-      const onHome = navLinks.some((link) => link.pathname === location.pathname);
-      const sections = navLinks
-        .map((link) => ({ link, section: document.getElementById(link.hash.slice(1)) }))
-        .filter((entry): entry is { link: HTMLAnchorElement; section: HTMLElement } => !!entry.section);
+      let onHome = false;
+      let sections: { link: HTMLAnchorElement; section: HTMLElement }[] = [];
+      let shownLink: HTMLAnchorElement | null = null;
+
+      function readPage() {
+        keepTourLinks();
+        header = document.querySelector<HTMLElement>('.site-header');
+        indicator = document.querySelector<HTMLElement>('[data-nav-indicator]');
+        const navLinks = [...document.querySelectorAll<HTMLAnchorElement>('.site-header ul a')];
+        onHome = navLinks.some((link) => link.pathname === location.pathname);
+        sections = navLinks.flatMap((link) => {
+          const section = document.getElementById(link.hash.slice(1));
+          return section ? [{ link, section }] : [];
+        });
+        shownLink = null;
+      }
+      readPage();
 
       function afterIntro(start: () => void) {
         const running = () => root.classList.contains('intro') || root.classList.contains('intro-reveal');
@@ -179,8 +192,6 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
         return current;
       }
 
-      let shownLink: HTMLAnchorElement | null = null;
-
       function placeIndicator() {
         const current = onHome ? currentLink() : null;
         if (current !== shownLink) {
@@ -224,6 +235,19 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
       window.addEventListener('resize', update);
       window.addEventListener('pageshow', update);
       window.addEventListener('hashchange', update);
+      let shownPath = location.pathname;
+      window.addEventListener('page:moved', () => {
+        shownPath = location.pathname;
+      });
+      window.addEventListener('popstate', () => {
+        if (location.pathname !== shownPath) location.reload();
+      });
+      window.addEventListener('page:swapped', () => {
+        waiting.clear();
+        readPage();
+        update();
+        if (!calm) afterIntro(startReveals);
+      });
       document.fonts?.ready.then(update);
       update();
       if (!calm) afterIntro(startReveals);

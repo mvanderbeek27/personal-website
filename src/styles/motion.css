@@ -73,6 +73,16 @@ main section[id] {
   scroll-margin-top: calc(var(--header-h, 4rem) + 0.5rem);
 }
 
+:root {
+  --arrival-push: arrival-push 2.6s cubic-bezier(0.3, 0.35, 0.5, 1) both;
+}
+
+@keyframes arrival-push {
+  to {
+    scale: 1.07;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;

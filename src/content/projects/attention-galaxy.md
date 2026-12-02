@@ -13,6 +13,12 @@ metric: ~21,000 embeddings/s on 2 CPU threads
 links:
   demo: /galaxy/
   code: https://github.com/mvanderbeek27/attention-galaxy
+preview:
+  kind: video
+  src: /galaxy-clip/galaxy.mp4
+  poster: /galaxy-clip/galaxy-poster.webp
+  frame: wide
+  alt: Screen recording of topic clusters drifting in the galaxy as posts and edits arrive.
 featured: true
 codePublic: true
 ---

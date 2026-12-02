@@ -4,8 +4,13 @@ import ProjectCard from '../components/ProjectCard.astro';
 import { getCollection } from 'astro:content';
 import RouterToy from '../components/RouterToy.astro';
 import Volunteering from '../components/Volunteering.astro';
-import { Image } from 'astro:assets';
+import { Image, getImage } from 'astro:assets';
 import avatar from '../assets/figures/avatar.jpg';
+import wideStill from '../assets/splash/blueprint-wide.webp';
+import tallStill from '../assets/splash/blueprint-tall.webp';
+import wideClip from '../assets/splash/blueprint-wide.mp4?url';
+import tallClip from '../assets/splash/blueprint-tall.mp4?url';
+import sheetLayout from '../assets/splash/sheet.json';
 import atDesk from '../assets/figures/at-desk.jpg';
 import waving from '../assets/figures/waving.jpg';
 import whiteboard from '../assets/figures/whiteboard.jpg';
@@ -13,6 +18,17 @@ import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
 
 const nameLines = ['Maxwell', 'Vanderbeek'];
 const lineOffsets = nameLines.map((_, i) => nameLines.slice(0, i).join('').length);
+const wideStillWeb = await getImage({ src: wideStill, format: 'webp', quality: 82 });
+const tallStillWeb = await getImage({ src: tallStill, format: 'webp', quality: 82 });
+const TALL_SCREEN = '(max-aspect-ratio: 4/5)';
+const sceneVars = [
+  `--perspective: ${sheetLayout.wide.perspective}`,
+  `--pitch: ${sheetLayout.wide.pitch}deg`,
+  `--wide-plane-w: ${sheetLayout.wide.plane[0]}`,
+  `--wide-plane-h: ${sheetLayout.wide.plane[1]}`,
+  `--tall-plane-w: ${sheetLayout.tall.plane[0]}`,
+  `--tall-plane-h: ${sheetLayout.tall.plane[1]}`,
+].join('; ');
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
 
 ---
@@ -33,12 +49,37 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
         } catch (e) {}
         if (chosen === 'quick' || location.hash) return;
         root.classList.add('intro');
-        if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('intro-again');
+        if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          root.classList.add('intro-again', 'intro-play');
+          return;
+        }
+        setTimeout(function () {
+          if (root.classList.contains('intro') && !root.classList.contains('intro-play')) {
+            root.classList.add('intro-again', 'intro-play');
+          }
+        }, 1500);
       })();
     </script>
   </Fragment>
   <section class="hero breakout" aria-labelledby="hero-title">
-    <div class="hero-top">
+    <div class="hero-top" style={sceneVars}>
+      <div class="scene">
+      <div class="scene-film" aria-hidden="true">
+        <picture>
+          <source media={TALL_SCREEN} srcset={tallStillWeb.src} />
+          <img class="scene-still" src={wideStillWeb.src} alt="" />
+        </picture>
+        <video
+          class="scene-clip"
+          muted
+          playsinline
+          preload="none"
+          data-scene-clip
+          data-wide={wideClip}
+          data-tall={tallClip}
+          data-tall-screen={TALL_SCREEN}></video>
+      </div>
+      <div class="sheet">
       <h1 id="hero-title" class="hero-name" aria-label={nameLines.join(' ')}>
         {nameLines.map((line, lineIndex) => (
           <span class="hero-line" aria-hidden="true">
@@ -68,6 +109,8 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
           <span class="chooser-note">One page: projects, research and contact.</span>
         </a>
       </nav>
+      </div>
+      </div>
     </div>
     <div class="hero-row">
       <p class="hero-pitch">
@@ -88,10 +131,12 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     </div>
   </section>
 
-  <section id="work" aria-labelledby="work-title">
+  <section id="work" class="work breakout" aria-labelledby="work-title">
     <h2 id="work-title">Selected work</h2>
     <p class="meta">Prefer to look around? <a href="/tour/">Take the 3D tour</a> of my workshop.</p>
-    {projects.map((p) => <ProjectCard project={p} />)}
+    <div class="project-grid">
+      {projects.map((p) => <ProjectCard project={p} />)}
+    </div>
   </section>
 
   <RouterToy />
@@ -142,15 +187,44 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
 </BaseLayout>
 
 <script>
+  import type { WarmTour } from '../fly-to-tour';
+  import sheetLayout from '../assets/splash/sheet.json';
+
   const FLIGHT_MS = 950;
   const root = document.documentElement;
 
-  const CHOOSER_DELAY_MS = 1500;
 
   if (root.classList.contains('intro')) {
     const flyers = [...document.querySelectorAll<HTMLElement>('.hero-name, .hero-avatar-wrap')];
     const tour = document.querySelector<HTMLAnchorElement>('[data-chooser-tour]');
     const quick = document.querySelector<HTMLAnchorElement>('[data-chooser-quick]');
+
+    const clip = document.querySelector<HTMLVideoElement>('[data-scene-clip]');
+    const showLaidOutSheet = () => root.classList.add('intro-again', 'intro-play');
+
+    if (clip && !root.classList.contains('intro-again')) {
+      const tallScreen = matchMedia(clip.dataset.tallScreen ?? 'not all');
+      const source = tallScreen.matches ? clip.dataset.tall : clip.dataset.wide;
+      tallScreen.addEventListener('change', showLaidOutSheet, { once: true });
+      clip.addEventListener(
+        'playing',
+        () => {
+          if (root.classList.contains('intro-again')) clip.pause();
+          else root.classList.add('intro-play');
+        },
+        { once: true },
+      );
+      clip.addEventListener('error', showLaidOutSheet, { once: true });
+      if (source) {
+        clip.src = source;
+        clip.play().catch(showLaidOutSheet);
+      } else {
+        showLaidOutSheet();
+      }
+    }
+
+    const plainClick = (event: MouseEvent) =>
+      event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
     const openPage = () => {
       if (!root.classList.contains('intro')) return;
@@ -158,9 +232,10 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
         sessionStorage.setItem('view', 'quick');
       } catch {}
       const first = flyers.map((el) => el.getBoundingClientRect());
-      root.classList.remove('intro', 'intro-again');
+      root.classList.remove('intro', 'intro-again', 'intro-play');
       root.classList.add('intro-reveal');
       scrollTo(0, 0);
+      dropWarmTour();
       flyers.forEach((el, i) => {
         const last = el.getBoundingClientRect();
         const scale = first[i].width / last.width;
@@ -178,18 +253,74 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     };
 
     quick?.addEventListener('click', (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!plainClick(event)) return;
       event.preventDefault();
       openPage();
     });
 
-    const prefetch = document.createElement('link');
-    prefetch.rel = 'prefetch';
-    prefetch.href = '/diorama/diorama.glb';
-    document.head.append(prefetch);
+    const dropWarmTour = () => {
+      warming
+        ?.then(({ scene }) => {
+          scene.stage.remove();
+          setTimeout(() => scene.workbench.dispose(), FLIGHT_MS + 800);
+        })
+        .catch(() => {});
+    };
 
-    const delay = root.classList.contains('intro-again') ? 0 : CHOOSER_DELAY_MS;
-    setTimeout(() => tour?.focus({ preventScroll: true }), delay);
+    const WARM_LIMIT_MS = 6000;
+    const CLIP_END_MS = 3000;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    const film = document.querySelector<HTMLElement>('.scene-film');
+    let warming: Promise<WarmTour> | null = null;
+
+    const warm = () => {
+      if (!warming && film && tour) {
+        const { wide, tall } = sheetLayout;
+        const layout = matchMedia(clip?.dataset.tallScreen ?? 'not all').matches ? tall : wide;
+        warming = import('../fly-to-tour').then(({ warmTour }) => warmTour(tour.pathname, film, layout));
+        warming.catch((err) => console.warn('tour warm-up failed', err));
+      }
+      return warming;
+    };
+
+    tour?.addEventListener('click', async (event) => {
+      if (!plainClick(event) || calm.matches || !root.classList.contains('intro')) return;
+      event.preventDefault();
+      if (root.classList.contains('intro-to-tour')) return;
+      root.classList.add('intro-to-tour');
+      try {
+        const tooLong = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('slow')), WARM_LIMIT_MS));
+        const ready = await Promise.race([warm()!, tooLong]);
+        const { flyToTour } = await import('../fly-to-tour');
+        flyToTour(ready, tour.pathname);
+      } catch {
+        location.assign(tour.href);
+      }
+    });
+    addEventListener('pageshow', (event) => {
+      if (event.persisted) root.classList.remove('intro-to-tour');
+    });
+
+    if (!calm.matches) {
+      setTimeout(
+        () => {
+          if (!root.classList.contains('intro')) return;
+          if ('requestIdleCallback' in window) requestIdleCallback(warm);
+          else warm();
+        },
+        root.classList.contains('intro-again') ? 300 : CLIP_END_MS,
+      );
+    }
+
+    const focusTour = () => {
+      if (root.classList.contains('intro')) tour?.focus({ preventScroll: true });
+    };
+    const chooser = document.querySelector<HTMLElement>('.chooser');
+    if (chooser && chooser.getAnimations().length) {
+      chooser.addEventListener('animationstart', focusTour, { once: true });
+    } else {
+      focusTour();
+    }
   }
 
   const MAX_TILT_DEG = 9;
@@ -259,6 +390,14 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     justify-content: space-between;
     gap: var(--space-4);
   }
+  .sheet {
+    display: contents;
+  }
+  .hero-name,
+  .hero-avatar-wrap {
+    position: relative;
+    z-index: 1;
+  }
   .hero-avatar-wrap {
     flex: none;
     width: clamp(7rem, 13vw, 13rem);
@@ -271,7 +410,7 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     border-radius: 50%;
     transform-origin: 50% 90%;
     transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
-    animation: clay-pop 0.6s steps(1, end) 0.95s backwards;
+    animation: clay-pop 0.6s steps(1, end) calc(var(--name-delay, 0s) + 0.95s) backwards;
   }
   .hero-avatar-wrap:hover {
     animation: clay-boil 0.25s steps(1, end) infinite;
@@ -300,7 +439,7 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       translate 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
       color 1.2s ease-out,
       text-shadow 1.2s ease-out;
-    animation: forge-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 45ms) backwards;
+    animation: forge-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--name-delay, 0s) + var(--i) * 45ms) backwards;
   }
   .ch::after {
     content: attr(data-ch);
@@ -310,7 +449,7 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     text-shadow: 0 0 0.35em #ffb020, 0 0 0.1em #ffd76a;
     opacity: 0;
     pointer-events: none;
-    animation: forge-cool 1.5s ease-in calc(var(--i) * 45ms) backwards;
+    animation: forge-cool 1.5s ease-in calc(var(--name-delay, 0s) + var(--i) * 45ms) backwards;
   }
   .ch:hover {
     translate: 0 -0.06em;
@@ -367,34 +506,187 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     opacity: 0;
     visibility: hidden;
   }
+  .hero-top {
+    --blueprint-ink: #f3f7ff;
+    --blueprint-deep: #173f7a;
+    --stage-w: 100;
+    --stage-h: 56.25;
+    --plane-w: var(--wide-plane-w);
+    --plane-h: var(--wide-plane-h);
+    --u: min(max(1vw, 100dvh / 56.25), 100vw / 66);
+  }
+  @media (max-aspect-ratio: 4/5) {
+    .hero-top {
+      --stage-w: 56.25;
+      --stage-h: 100;
+      --plane-w: var(--tall-plane-w);
+      --plane-h: var(--tall-plane-h);
+      --u: min(max(100vw / 56.25, 1dvh), 100vw / 41);
+    }
+  }
   :global(html.intro) .hero-top {
     position: fixed;
     inset: 0;
     z-index: 10;
+    display: block;
+    overflow: hidden;
+    text-align: center;
+  }
+  :global(html.intro) .hero-top,
+  :global(html.intro-reveal) .hero-top {
+    --name-delay: 1.15s;
+  }
+  .scene {
+    display: contents;
+  }
+  :global(html.intro) .scene {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: block;
+    width: calc(var(--u) * var(--stage-w));
+    height: calc(var(--u) * var(--stage-h));
+    translate: -50% -50%;
+    perspective: calc(var(--u) * var(--perspective));
+  }
+  :global(html.intro-to-tour) .scene {
+    animation: var(--arrival-push);
+  }
+  :global(html.intro-to-tour) .sheet {
+    opacity: 0;
+    transition: opacity 0.25s ease-out;
+  }
+  :global(html.intro-film-out) .scene {
+    animation-play-state: paused;
+  }
+  :global(html.intro-film-out) .hero-top {
+    opacity: 0;
+    transition: opacity 0.35s linear;
+  }
+  .scene-film {
+    display: none;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 0;
+    width: calc(var(--u) * var(--stage-w));
+    height: calc(var(--u) * var(--stage-h));
+    translate: -50% -50%;
+    pointer-events: none;
+  }
+  :global(html.intro) .scene-film,
+  :global(html.intro-reveal) .scene-film {
+    display: block;
+  }
+  :global(html.intro-reveal) .scene-film {
+    animation: film-away 0.5s ease-in forwards;
+  }
+  @keyframes film-away {
+    to { opacity: 0; }
+  }
+  .scene-still,
+  .scene-clip {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .scene-still {
+    display: none;
+  }
+  :global(html.intro-again) .scene-still {
+    display: block;
+  }
+  .scene-clip {
+    opacity: 0;
+    transition: opacity 0.2s ease-out;
+  }
+  :global(html.intro-play) .scene-clip,
+  :global(html.intro-reveal) .scene-clip {
+    opacity: 1;
+  }
+  :global(html.intro-again) .scene-clip {
+    display: none;
+  }
+  :global(html.intro) .sheet {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 1;
+    display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: clamp(0.75rem, 3dvh, 2rem);
-    padding: var(--space-3);
-    text-align: center;
+    gap: calc(var(--u) * 1.4);
+    width: calc(var(--u) * var(--plane-w));
+    height: calc(var(--u) * var(--plane-h));
+    padding: calc(var(--u) * 2.5);
+    translate: -50% -50%;
+    rotate: x var(--pitch);
   }
   :global(html.intro) .hero-avatar-wrap {
     order: -1;
-    position: static;
-    width: min(26vw, 20dvh);
+    position: relative;
+    top: auto;
+    right: auto;
+    width: calc(var(--u) * 7.5);
   }
   :global(html.intro) .hero-name {
-    font-size: min(13vw, 15dvh);
+    font-size: calc(var(--u) * 7);
+    color: var(--blueprint-ink);
+  }
+  :global(html.intro-reveal) .hero-name {
+    transition: color 0.6s ease-out;
+  }
+  :global(html.intro:not(.intro-play)) .hero-top *,
+  :global(html.intro:not(.intro-play)) .hero-top *::after {
+    animation-play-state: paused;
+  }
+  @media (max-aspect-ratio: 4/5) {
+    :global(html.intro) .hero-avatar-wrap {
+      width: calc(var(--u) * 9);
+    }
+    :global(html.intro) .hero-name {
+      font-size: calc(var(--u) * 5.3);
+    }
   }
   .chooser {
     display: none;
   }
   :global(html.intro) .chooser {
+    position: relative;
+    z-index: 1;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 17rem));
-    gap: var(--space-3);
-    margin-top: clamp(0.5rem, 2dvh, 1.5rem);
-    animation: chooser-in 0.7s ease-out 1.5s backwards;
+    grid-template-columns: repeat(2, calc(var(--u) * 21));
+    gap: calc(var(--u) * 1.6);
+    animation: chooser-in 0.7s ease-out 1.9s backwards;
+  }
+  :global(html.intro) .chooser-option {
+    gap: calc(var(--u) * 0.3);
+    padding: calc(var(--u) * 1.3) calc(var(--u) * 1.8);
+    border-radius: calc(var(--u) * 1.1);
+  }
+  :global(html.intro) .chooser-name {
+    font-size: max(calc(var(--u) * 1.25), 1rem);
+  }
+  :global(html.intro) .chooser-note {
+    font-size: max(calc(var(--u) * 0.85), 0.8rem);
+    line-height: 1.35;
+  }
+  @media (max-aspect-ratio: 4/5) {
+    :global(html.intro) .chooser {
+      grid-template-columns: calc(var(--u) * 32);
+      gap: calc(var(--u) * 1.4);
+    }
+    :global(html.intro) .chooser-option {
+      padding: calc(var(--u) * 1.6) calc(var(--u) * 2.2);
+    }
+    :global(html.intro) .chooser-name {
+      font-size: max(calc(var(--u) * 2.3), 1rem);
+    }
+    :global(html.intro) .chooser-note {
+      font-size: max(calc(var(--u) * 1.75), 0.8rem);
+    }
   }
   :global(html.intro-again) .chooser {
     animation-delay: 0s;
@@ -402,6 +694,7 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
   @keyframes chooser-in {
     from {
       opacity: 0;
+      visibility: hidden;
       translate: 0 0.75rem;
     }
   }
@@ -409,9 +702,10 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     display: grid;
     gap: var(--space-1);
     padding: var(--space-3) var(--space-4);
-    border: 2px solid var(--color-fg);
+    border: 2px solid var(--blueprint-ink);
     border-radius: 1rem;
-    color: var(--color-fg);
+    background: color-mix(in srgb, var(--blueprint-deep) 90%, transparent);
+    color: var(--blueprint-ink);
     text-align: left;
     text-decoration: none;
     transition:
@@ -421,9 +715,13 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
   .chooser-option:hover {
     translate: 0 -2px;
   }
+  .chooser-option:not(.chooser-tour):hover,
+  .chooser-option:not(.chooser-tour):focus-visible {
+    background: color-mix(in srgb, var(--blueprint-ink) 16%, var(--blueprint-deep));
+  }
   .chooser-tour {
-    background: var(--color-fg);
-    color: var(--color-bg);
+    background: var(--blueprint-ink);
+    color: var(--blueprint-deep);
   }
   .chooser-tour:hover,
   .chooser-tour:focus-visible {
@@ -446,11 +744,6 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
   :global(html.intro-again body::before) {
     animation: none;
   }
-  @media (max-width: 600px) {
-    :global(html.intro) .chooser {
-      grid-template-columns: minmax(0, 20rem);
-    }
-  }
   :global(html.intro-reveal .site-header),
   :global(html.intro-reveal .site-footer),
   :global(html.intro-reveal main > :not(.hero)),
@@ -461,6 +754,9 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     animation: intro-glow 0.8s ease-in reverse both;
   }
   @media (prefers-reduced-motion: reduce) {
+    :global(html.intro-reveal) .scene-film {
+      display: none;
+    }
     :global(html.intro) .chooser,
     .ch,
     .ch::after,
@@ -471,6 +767,32 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     }
     .ch:hover {
       translate: none;
+    }
+  }
+  .work {
+    --work-width: min(72rem, var(--wide-width));
+    width: var(--work-width);
+    margin-inline: calc((100% - var(--work-width)) / 2);
+  }
+  .project-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+  }
+  .project-grid > :global(*) {
+    grid-column: span 2;
+  }
+  .project-grid > :global(.is-featured) {
+    grid-column: span 3;
+  }
+  @media (max-width: 767px) {
+    .project-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .project-grid > :global(*),
+    .project-grid > :global(.is-featured) {
+      grid-column: auto;
     }
   }
   .with-figure {

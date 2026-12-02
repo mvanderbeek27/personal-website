@@ -23,7 +23,9 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createArrival, type Arrival, type SheetLayout } from './arrival';
 import { createLoops, restPose } from './loops';
+import { mergeStatic } from './merge';
 
 export interface WorkbenchOptions {
   canvas: HTMLCanvasElement;
@@ -47,9 +49,16 @@ export interface TourInset {
   bottom: number;
 }
 
+export interface ArrivalCamera {
+  focalPx: number;
+  centerX: number;
+  centerY: number;
+}
+
 export interface Workbench {
   focus(slug: string | null, inset: { right: number; bottom: number }): void;
   follow(a: ViewSpec, b: ViewSpec, t: number, inset: TourInset): void;
+  arrive(layout: SheetLayout, measure: () => ArrivalCamera): Promise<() => void>;
   resize(): void;
   dispose(): void;
 }
@@ -60,6 +69,7 @@ interface View {
   distance: number;
   offsetX: number;
   offsetY: number;
+  fov?: number;
 }
 
 const VIEW_DIR = new Vector3(0.62, 0.78, 1.0).normalize();
@@ -78,6 +88,13 @@ const PITCH_PER_PX = 0.004;
 const PITCH_LIMIT = 0.35;
 const LOOP_FRAME_MS = 30;
 const FOLLOW_RATE = 7;
+export const ARRIVAL_MS = 2800;
+const EXPOSURE = 0.95;
+const MAX_PIXEL_RATIO = 1.5;
+const SHADOW_MS = 60;
+const STILL_EXPOSURE = 0.57;
+const PHOTO_WAIT_MS = 800;
+const LITE_QUERY = '(max-width: 899px), (pointer: coarse)';
 
 const UP = new Vector3(0, 1, 0);
 const WALL_NORMALS: Record<string, Vector3> = {
@@ -100,11 +117,12 @@ function fitDistance(sphere: Sphere, aspect: number, padding: number): number {
 
 export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench> {
   const { canvas } = opts;
+  const lite = matchMedia(LITE_QUERY).matches;
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMappingExposure = EXPOSURE;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
@@ -121,7 +139,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   const sun = new DirectionalLight(new Color('#FFF4E6'), 2.4);
   sun.position.set(-4.5, 9, -3.5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(lite ? 1024 : 2048);
   sun.shadow.camera.left = -9;
   sun.shadow.camera.right = 9;
   sun.shadow.camera.top = 9;
@@ -131,6 +149,8 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   sun.shadow.radius = 4;
+  sun.shadow.autoUpdate = false;
+  sun.shadow.needsUpdate = true;
   scene.add(sun);
 
   const draco = new DRACOLoader();
@@ -178,8 +198,6 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   const loops = createLoops(gltf.scene, scene);
   if (opts.reducedMotion) restPose(loops);
-  await renderer.compileAsync(scene, camera);
-
   const surroundings = ['room', 'bench']
     .map((name) => gltf.scene.getObjectByName(name))
     .filter((obj): obj is Object3D => obj !== undefined);
@@ -208,8 +226,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     labelAnchors.set(slug, new Vector3(center.x, anchorY, center.z));
   }
 
-  let width = 1;
-  let height = 1;
+  mergeStatic(gltf.scene);
+  await renderer.compileAsync(scene, camera);
+
+  let width = 0;
+  let height = 0;
   let focused: string | null = null;
   let hovered: string | null = null;
   let parallax = new Vector2();
@@ -249,6 +270,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   }
 
   function boundsOf(names: string[]): Sphere | null {
+    arrival?.stage.restore();
     const box = new Box3();
     scene.traverse((obj) => {
       if (names.some((name) => obj.name === name || obj.name.startsWith(`${name}-`))) box.expandByObject(obj);
@@ -300,8 +322,17 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     return framed(sphere, dir, spec.padding ?? 1.3, inset);
   }
 
+  let arrival: {
+    stage: Arrival;
+    measure: () => ArrivalCamera;
+    start: ArrivalCamera;
+    launched: boolean;
+    elapsed: number;
+  } | null = null;
+
   let following: { a: ViewSpec; b: ViewSpec; t: number; inset: TourInset } | null = null;
   let followMoving = false;
+  let lastShadow = 0;
 
   function followTarget(): View | null {
     if (!following) return null;
@@ -338,18 +369,41 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     };
   }
 
-  function applyView(v: View) {
-    const dir = v.dir.clone().applyAxisAngle(UP, yaw);
-    dir.y += pitch;
+  function focalFor(fov: number): number {
+    return height / 2 / Math.tan((fov * Math.PI) / 360);
+  }
+
+  function arrivingView(goal: View, t: number): View {
+    if (!arrival) return goal;
+    const { stage, start } = arrival;
+    const focal = start.focalPx * Math.pow(focalFor(FOV) / start.focalPx, t);
+    const opening: View = {
+      dir: stage.dir,
+      target: new Vector3(),
+      distance: stage.distance,
+      offsetX: width / 2 - start.centerX,
+      offsetY: height / 2 - start.centerY,
+    };
+    return {
+      ...lerpView(opening, goal, t),
+      distance: stage.distance * Math.pow(goal.distance / stage.distance, t),
+      fov: (Math.atan(height / 2 / focal) * 360) / Math.PI,
+    };
+  }
+
+  function applyView(v: View, sway: number, wallsSeenBy: View) {
+    const dir = v.dir.clone().applyAxisAngle(UP, yaw * sway);
+    dir.y += pitch * sway;
     dir.y = Math.max(0.15, dir.y);
     dir.normalize();
     if (!focused && !dragging) {
-      dir.x += parallax.x * 0.05;
-      dir.y += parallax.y * 0.03;
+      dir.x += parallax.x * 0.05 * sway;
+      dir.y += parallax.y * 0.03 * sway;
       dir.normalize();
     }
     camera.position.copy(v.target).addScaledVector(dir, v.distance);
     camera.lookAt(v.target);
+    camera.fov = v.fov ?? FOV;
     camera.aspect = width / height;
     if (v.offsetX || v.offsetY) {
       camera.setViewOffset(width, height, v.offsetX, v.offsetY, width, height);
@@ -357,7 +411,8 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       camera.clearViewOffset();
     }
     camera.updateProjectionMatrix();
-    for (const wall of walls) wall.obj.visible = camera.position.dot(wall.normal) < wall.plane;
+    const eye = wallsSeenBy === v ? camera.position : wallsSeenBy.target.clone().addScaledVector(wallsSeenBy.dir, wallsSeenBy.distance);
+    for (const wall of walls) wall.obj.visible = eye.dot(wall.normal) < wall.plane;
   }
 
   const lastMatrix = new Float32Array(32);
@@ -376,8 +431,12 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     return moved;
   }
 
+  function holding(): boolean {
+    return arrival !== null && !arrival.launched;
+  }
+
   function looping(): boolean {
-    return !opts.reducedMotion && inView && !document.hidden;
+    return !holding() && !opts.reducedMotion && inView && !document.hidden;
   }
 
   function emitPositions() {
@@ -399,7 +458,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   function tick() {
     frame = 0;
     const now = performance.now();
-    const busy = tweenDuration > 0 || dragging || yawVelocity !== 0 || liftsMoving || followMoving;
+    const busy = tweenDuration > 0 || dragging || yawVelocity !== 0 || liftsMoving || followMoving || arrival !== null;
     if (!busy && now - lastRender < LOOP_FRAME_MS) {
       request();
       return;
@@ -456,7 +515,28 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     liftsMoving = lifting;
     if (lifting) animating = true;
 
-    applyView(current);
+    let shown = current;
+    let sway = 1;
+    if (arrival) {
+      if (arrival.launched) arrival.elapsed += dt * 1000;
+      else arrival.start = arrival.measure();
+      const progress = Math.min(1, arrival.elapsed / ARRIVAL_MS);
+      arrival.stage.update(progress);
+      sway = easeInOutCubic(progress);
+      shown = arrivingView(current, sway);
+      renderer.toneMappingExposure = STILL_EXPOSURE + (EXPOSURE - STILL_EXPOSURE) * sway;
+      if (progress === 1) {
+        arrival.stage.dispose();
+        arrival = null;
+      }
+      if (!holding()) animating = true;
+    }
+
+    applyView(shown, sway, current);
+    if (arrival || lifting || now - lastShadow > SHADOW_MS) {
+      sun.shadow.needsUpdate = true;
+      lastShadow = now;
+    }
     renderer.render(scene, camera);
     lastRender = now;
     if (cameraMoved() || lifting) emitPositions();
@@ -469,8 +549,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    width = Math.max(1, rect.width);
-    height = Math.max(1, rect.height);
+    const nextWidth = Math.max(1, rect.width);
+    const nextHeight = Math.max(1, rect.height);
+    if (nextWidth === width && nextHeight === height) return;
+    width = nextWidth;
+    height = nextHeight;
     renderer.setSize(width, height, false);
     lastMatrix.fill(0);
     to = followTarget() ?? (focused ? focusView(focused, currentInset) : overviewView());
@@ -527,7 +610,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       const rect = canvas.getBoundingClientRect();
       parallax.set((event.clientX - rect.left) / rect.width - 0.5, (event.clientY - rect.top) / rect.height - 0.5);
     }
-    const slug = focused ? null : slugAt(event);
+    const slug = focused || arrival ? null : slugAt(event);
     if (slug !== hovered) {
       hovered = slug;
       canvas.style.cursor = slug ? 'pointer' : 'grab';
@@ -565,7 +648,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   function onUp(event: PointerEvent) {
     const isClick = downAt !== null && !dragging && event.button === 0 && event.isPrimary;
     endDrag(event);
-    if (isClick) opts.onPick(focused ? null : slugAt(event));
+    if (isClick) opts.onPick(focused || arrival ? null : slugAt(event));
   }
 
   const visibility = new IntersectionObserver(([entry]) => {
@@ -587,7 +670,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   canvas.addEventListener('webglcontextlost', opts.onLost);
 
   resize();
-  applyPhotos(gltf.scene, opts.photos ?? {}, request);
+  const photosReady = applyPhotos(gltf.scene, opts.photos ?? {}, request);
 
   return {
     focus(slug, inset) {
@@ -609,12 +692,34 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       const first = following === null;
       following = { a, b, t, inset };
       to = followTarget()!;
-      if (first) current = to;
+      if (first || holding()) current = to;
       followMoving = true;
       request();
     },
+    async arrive(layout, measure) {
+      await Promise.race([photosReady, new Promise((resolve) => setTimeout(resolve, PHOTO_WAIT_MS))]);
+      applyView(current, 1, current);
+      sun.shadow.needsUpdate = true;
+      renderer.render(scene, camera);
+      arrival?.stage.dispose();
+      const run = {
+        stage: createArrival(gltf.scene, scene, layout),
+        measure,
+        start: measure(),
+        launched: false,
+        elapsed: 0,
+      };
+      arrival = run;
+      request();
+      return () => {
+        run.start = measure();
+        run.launched = true;
+        request();
+      };
+    },
     resize,
     dispose() {
+      arrival?.stage.dispose();
       if (frame) cancelAnimationFrame(frame);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
@@ -631,34 +736,56 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   };
 }
 
-function applyPhotos(root: Object3D, photos: Record<string, string>, onLoaded: () => void) {
+function applyPhotos(root: Object3D, photos: Record<string, string>, onLoaded: () => void): Promise<unknown> {
   const loader = new TextureLoader();
+  const pending: Promise<void>[] = [];
   root.updateWorldMatrix(true, true);
   for (const [name, url] of Object.entries(photos)) {
     const plane = root.getObjectByName(`photo-${name}`);
     if (!(plane instanceof Mesh)) continue;
     planarUVs(plane);
-    loader.load(url, (texture) => {
-      texture.colorSpace = SRGBColorSpace;
-      texture.anisotropy = 4;
-      plane.material = new MeshStandardMaterial({ map: texture, roughness: 0.9 });
-      onLoaded();
-    }, undefined, (err) => console.warn(`photo ${name} failed to load`, err));
+    pending.push(
+      loader.loadAsync(url).then(
+        (texture) => {
+          texture.colorSpace = SRGBColorSpace;
+          texture.anisotropy = 4;
+          plane.material = new MeshStandardMaterial({ map: texture, roughness: 0.9 });
+          onLoaded();
+        },
+        (err) => console.warn(`photo ${name} failed to load`, err),
+      ),
+    );
   }
+  return Promise.all(pending);
 }
 
 function planarUVs(plane: Mesh) {
   const position = plane.geometry.getAttribute('position');
+  if (position.count < 3) return;
   const world = Array.from({ length: position.count }, (_, i) =>
     new Vector3().fromBufferAttribute(position, i).applyMatrix4(plane.matrixWorld),
   );
-  const box = new Box3().setFromPoints(world);
-  const spanZ = Math.max(1e-6, box.max.z - box.min.z);
-  const spanY = Math.max(1e-6, box.max.y - box.min.y);
+  const index = plane.geometry.getIndex();
+  const corner = (i: number) => world[index ? index.getX(i) : i];
+  const normal = new Vector3()
+    .subVectors(corner(1), corner(0))
+    .cross(new Vector3().subVectors(corner(2), corner(0)))
+    .normalize();
+  if (normal.lengthSq() < 0.5) return;
+  const up = new Vector3(0, 1, 0).addScaledVector(normal, -normal.y);
+  if (up.lengthSq() < 1e-8) up.set(0, 0, -1);
+  up.normalize();
+  const right = new Vector3().crossVectors(up, normal);
+  const across = world.map((p) => p.dot(right));
+  const along = world.map((p) => p.dot(up));
+  const minAcross = Math.min(...across);
+  const minAlong = Math.min(...along);
+  const spanAcross = Math.max(1e-6, Math.max(...across) - minAcross);
+  const spanAlong = Math.max(1e-6, Math.max(...along) - minAlong);
   const uv = new Float32Array(position.count * 2);
-  world.forEach((p, i) => {
-    uv[i * 2] = (box.max.z - p.z) / spanZ;
-    uv[i * 2 + 1] = (p.y - box.min.y) / spanY;
+  world.forEach((_, i) => {
+    uv[i * 2] = (across[i] - minAcross) / spanAcross;
+    uv[i * 2 + 1] = (along[i] - minAlong) / spanAlong;
   });
   plane.geometry.setAttribute('uv', new BufferAttribute(uv, 2));
 }

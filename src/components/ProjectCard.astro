@@ -1,12 +1,13 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import { Image } from 'astro:assets';
 
 interface Props {
   project: CollectionEntry<'projects'>;
 }
 
 const { project } = Astro.props;
-const { title, oneLine, metric, role, dates, stack, links } = project.data;
+const { title, oneLine, metric, role, dates, links, preview, featured } = project.data;
 const outbound = [
   ['Demo', links.demo],
   ['Website', links.site],
@@ -15,44 +16,172 @@ const outbound = [
 ].filter((link): link is [string, string] => !!link[1]);
 ---
 
-<article class="project-entry" id={project.id}>
-  <h3><a href={`/projects/${project.id}/`}>{title}</a></h3>
-  <p class="project-metric">{metric}</p>
-  <p>{oneLine}</p>
-  <p class="meta">{role} · {dates} · {stack.join(', ')}</p>
-  {
-    outbound.length > 0 && (
-      <p class="project-links">
-        {outbound.map(([label, href], i) => (
-          <>
-            {i > 0 && ' · '}
-            <a href={href}>{label}</a>
-          </>
-        ))}
-      </p>
-    )
-  }
+<article class:list={['project-card', { 'is-featured': featured }]} id={project.id}>
+  <div class:list={['preview', preview?.kind === 'video' && `preview-${preview.frame}`]}>
+    {preview?.kind === 'image' && (
+      <Image
+        src={preview.src}
+        alt={preview.alt}
+        widths={[400, 800, preview.src.width].filter((w) => w <= preview.src.width)}
+        sizes="(max-width: 767px) 92vw, (max-width: 1150px) 46vw, 35rem"
+        loading="lazy"
+      />
+    )}
+    {preview?.kind === 'video' && (
+      <video
+        data-preview
+        muted
+        loop
+        playsinline
+        preload="none"
+        poster={preview.poster}
+        src={preview.src}
+        aria-label={preview.alt}
+      />
+    )}
+    {!preview && <img src={`/diorama/${project.id}.webp`} alt="" width="960" height="720" loading="lazy" />}
+  </div>
+  <div class="project-text">
+    <h3><a class="project-open" href={`/projects/${project.id}/`}>{title}</a></h3>
+    <p class="project-metric">{metric}</p>
+    <p>{oneLine}</p>
+    <p class="meta">{role} · {dates}</p>
+    {
+      outbound.length > 0 && (
+        <p class="project-links">
+          {outbound.map(([label, href]) => (
+            <a href={href} aria-label={`${label}: ${title}`}>{label}</a>
+          ))}
+        </p>
+      )
+    }
+  </div>
 </article>
 
+<script>
+  const videos = document.querySelectorAll<HTMLVideoElement>('video[data-preview]');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!calm && 'IntersectionObserver' in window) {
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          const video = target as HTMLVideoElement;
+          if (isIntersecting) video.play().catch(() => {});
+          else video.pause();
+        }
+      },
+      { threshold: 0.35 },
+    );
+    videos.forEach((video) => watcher.observe(video));
+  }
+</script>
+
 <style>
-  .project-entry {
-    padding-block: var(--space-3);
-    border-top: 1px solid var(--color-border);
+  .project-card {
+    position: relative;
+    scroll-margin-top: calc(var(--header-h, 4rem) + 0.5rem);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: 1.25rem;
+    background: var(--color-surface);
   }
-  .project-entry:first-child {
-    border-top: 0;
-    padding-top: 0;
+  .project-card:hover,
+  .project-card:has(.project-open:focus-visible) {
+    border-color: var(--color-signal);
   }
-  .project-entry h3 {
-    margin: 0 0 var(--space-1);
+  .project-card:has(.project-open:focus-visible) {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
   }
-  .project-entry p {
-    margin: 0 0 var(--space-1);
+  .preview {
+    flex: none;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+  .preview > :global(*) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  .preview-wide-bottom > :global(video) {
+    object-position: bottom;
+  }
+  .preview-phone {
+    padding-top: 1.1rem;
+    background: color-mix(in srgb, var(--color-link) 22%, var(--color-bg));
+  }
+  .preview-phone > :global(video) {
+    width: 46%;
+    height: auto;
+    aspect-ratio: 390 / 844;
+    margin-inline: auto;
+    border: 0.35rem solid #1b2a33;
+    border-radius: 1.4rem;
+  }
+  .project-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3) clamp(1rem, 2vw, 1.5rem);
+  }
+  .project-text h3,
+  .project-text p {
+    margin: 0;
+  }
+  .is-featured h3 {
+    font-size: 1.35rem;
+  }
+  .project-open {
+    color: inherit;
+    text-decoration: none;
+  }
+  .project-open:focus-visible {
+    outline: none;
+  }
+  .project-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
   .project-metric {
     font-weight: 700;
   }
-  .project-links {
-    margin-top: var(--space-2);
+  .project-text .meta {
+    font-size: 0.95rem;
+  }
+  .project-text .project-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    margin-top: auto;
+  }
+  .project-links a {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .project-card:not([data-reveal]) {
+      transition:
+        border-color 0.18s ease,
+        translate 0.18s ease,
+        box-shadow 0.18s ease;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (hover: hover) {
+    .project-card:not([data-reveal]):hover {
+      translate: 0 -3px;
+      box-shadow: 0 14px 32px -18px color-mix(in srgb, var(--color-fg) 55%, transparent);
+    }
   }
 </style>

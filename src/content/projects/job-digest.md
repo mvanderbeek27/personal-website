@@ -12,6 +12,10 @@ stack:
   - Claude Sonnet
 metric: 456 new postings scored in its first two weeks
 links: {}
+preview:
+  kind: image
+  src: ../../assets/projects/job-digest/digest-email.jpg
+  alt: A sample digest email with job matches, scores and tailored resumes.
 featured: false
 codePublic: false
 ---

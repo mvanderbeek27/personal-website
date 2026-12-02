@@ -14,6 +14,12 @@ stack:
   - Claude Haiku
   - Web Push
 metric: Every agent on one panel, 0% CPU while idle
+preview:
+  kind: video
+  src: /huddle-clip/huddle.mp4
+  poster: /huddle-clip/huddle-poster.webp
+  frame: wide
+  alt: Screen recording of the panel on made-up agents, answering a permission prompt and then a question.
 featured: false
 codePublic: false
 ---

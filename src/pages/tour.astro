@@ -134,7 +134,7 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
 
   <section class="tour-stop" data-stop={stop('router')}>
     <div class="tour-card tour-card-wide">
-      <RouterToy />
+      <RouterToy compact />
     </div>
   </section>
 
@@ -456,8 +456,8 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
   .tour-card-wide {
     width: min(34rem, 46vw);
   }
-  .tour-card :global(.router-toy) {
-    margin: 0;
+  .tour-stop:has(.tour-card-wide) {
+    padding-top: var(--header-h, 4rem);
   }
   .tour-kicker {
     margin: 0;
@@ -715,6 +715,9 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
     }
     .tour-card-small {
       align-self: flex-end;
+    }
+    .tour-card-wide {
+      padding: var(--space-3);
     }
     .tour-panel-project {
       width: calc(100vw - 2rem);

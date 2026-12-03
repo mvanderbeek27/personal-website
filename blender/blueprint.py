@@ -103,7 +103,7 @@ class Blueprint:
         self.width, self.height = width, height
         self.root = diorama.pivot("blueprint", (0, 0, 0))
         mesh = bpy.data.meshes.new("blueprint-paper")
-        mesh.from_pydata([(0, 0, 0)] * 4, [], [(0, 1, 2, 3)])
+        mesh.from_pydata(self.corners(ROLL_START), [], [(0, 1, 2, 3)])
         self.paper = bpy.data.objects.new("blueprint-paper", mesh)
         bpy.context.collection.objects.link(self.paper)
         self.paper.parent = self.root
@@ -122,6 +122,17 @@ class Blueprint:
             arm.parent = self.root
             arm.scale = arm.scale * ARM_SCALE
         self.parts = [self.root, *self.root.children_recursive]
+        self.add_open_key()
+
+    def corners(self, reach):
+        half = self.height / 2
+        return [(-reach, -half, 0.004), (reach, -half, 0.004), (reach, half, 0.004), (-reach, half, 0.004)]
+
+    def add_open_key(self):
+        self.paper.shape_key_add(name="basis")
+        self.open_key = self.paper.shape_key_add(name="open")
+        for vertex, point in zip(self.open_key.data, self.corners(self.width / 2)):
+            vertex.co = point
 
     def apply(self, state):
         for part in self.parts:
@@ -132,11 +143,7 @@ class Blueprint:
         self.root.location = (0, -7.5 * (1 - carry), 2.4 * (1 - carry))
         radius = math.sqrt(ROLL_START ** 2 * (1 - unroll) + ROLL_END ** 2 * unroll)
         reach = radius * (1 - unroll) + unroll * self.width / 2
-        half = self.height / 2
-        corners = [(-reach, -half), (reach, -half), (reach, half), (-reach, half)]
-        for vertex, (x, y) in zip(self.paper.data.vertices, corners):
-            vertex.co = (x, y, 0.004)
-        self.paper.data.update()
+        self.open_key.value = (reach - ROLL_START) / (self.width / 2 - ROLL_START)
         self.paper.hide_render = unroll == 0
         for side, roll in zip((-1, 1), self.rolls):
             roll.location = (side * reach, 0, radius)
@@ -149,6 +156,15 @@ class Blueprint:
             arm.rotation_euler = (ARM_PITCH, 0, side * ARM_YAW)
             for part in (arm, *arm.children_recursive):
                 part.hide_render = leave == 1.0
+
+
+    def keyframe(self, frame):
+        for part in self.parts:
+            part.keyframe_insert("hide_render", frame=frame)
+            if part in (self.root, *self.rolls, *self.arms):
+                for channel in ("location", "rotation_euler", "scale"):
+                    part.keyframe_insert(channel, frame=frame)
+        self.open_key.keyframe_insert("value", frame=frame)
 
 
 def build_workshop(m, sheet_width):
@@ -228,13 +244,60 @@ def encode(folder, name):
     )
 
 
+def build_scene(name):
+    variant = VARIANTS[name]
+    diorama.reset()
+    diorama._materials.clear()
+    m = diorama.mats()
+    build_workshop(m, variant["sheet"][0])
+    blueprint = Blueprint(*variant["sheet"])
+    scene = bpy.context.scene
+    diorama.setup_lights(scene)
+    diorama.setup_render(scene, *variant["res"], transparent=False)
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.use_persistent_data = True
+    scene.cycles.samples = 40
+    return scene, blueprint, place_camera(scene, variant)
+
+
+def save_animated_blend(scene, blueprint, path):
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = "CONSTANT"
+    for frame in range(FRAMES):
+        blueprint.apply(pose(frame))
+        blueprint.keyframe(frame)
+    scene.frame_start, scene.frame_end = 0, FRAMES - 1
+    scene.render.filepath = os.path.join(os.path.dirname(path), "f")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+
+
+def pc_folder(name):
+    return os.path.join(CACHE, name + "-pc")
+
+
+def collect_pc_frames(name):
+    folder = pc_folder(name)
+    shutil.rmtree(os.path.join(CACHE, name), ignore_errors=True)
+    renamed = os.path.join(CACHE, name)
+    os.makedirs(renamed)
+    pending = sorted(file for file in os.listdir(os.path.join(folder, "out")) if file.endswith(".png"))
+    if len(pending) != FRAMES:
+        raise SystemExit(f"expected {FRAMES} frames in {folder}/out, found {len(pending)}")
+    for frame, file in enumerate(pending):
+        shutil.move(os.path.join(folder, "out", file), os.path.join(renamed, f"f{frame:03d}.png"))
+    return renamed
+
+
 def main():
     args = diorama.ARGS
-    preview = "preview" in args
-    unknown = [arg for arg in args if arg not in (*VARIANTS, "preview")]
+    modes = ("preview", "blend", "encode")
+    unknown = [arg for arg in args if arg not in (*VARIANTS, *modes)]
     if unknown:
         raise SystemExit(f"unknown argument: {' '.join(unknown)}")
-    if not preview and not shutil.which("ffmpeg"):
+    preview = "preview" in args
+    blend_only = "blend" in args
+    encode_only = "encode" in args
+    if not preview and not blend_only and not shutil.which("ffmpeg"):
         raise SystemExit("ffmpeg is needed to encode the clip")
     names = [name for name in VARIANTS if name in args] or list(VARIANTS)
     layout_path = os.path.join(OUT, "sheet.json")
@@ -243,30 +306,27 @@ def main():
         with open(layout_path) as handle:
             layout = json.load(handle)
     for name in names:
-        variant = VARIANTS[name]
-        diorama.reset()
-        diorama._materials.clear()
-        m = diorama.mats()
-        build_workshop(m, variant["sheet"][0])
-        blueprint = Blueprint(*variant["sheet"])
-        scene = bpy.context.scene
-        diorama.setup_lights(scene)
-        diorama.setup_render(scene, *variant["res"], transparent=False)
-        scene.render.image_settings.file_format = "PNG"
-        scene.render.use_persistent_data = True
-        layout[name] = place_camera(scene, variant)
+        if encode_only:
+            folder = collect_pc_frames(name)
+            encode(folder, name)
+            shutil.rmtree(folder)
+            shutil.rmtree(pc_folder(name), ignore_errors=True)
+            continue
+        scene, blueprint, layout[name] = build_scene(name)
+        if blend_only:
+            save_animated_blend(scene, blueprint, os.path.join(pc_folder(name), f"{name}.blend"))
+            continue
         folder = os.path.join(CACHE, name + ("-preview" if preview else ""))
         if preview:
             scene.render.resolution_percentage = 50
             scene.cycles.samples = 24
             render_frames(scene, blueprint, folder, [3, 6, 10, 15, FRAMES - 1])
             continue
-        scene.cycles.samples = 40
         shutil.rmtree(folder, ignore_errors=True)
         render_frames(scene, blueprint, folder, range(FRAMES))
         encode(folder, name)
         shutil.rmtree(folder)
-    if not preview:
+    if not preview and not blend_only and not encode_only:
         layout["fps"], layout["frames"] = FPS, FRAMES
         with open(layout_path, "w") as handle:
             json.dump(layout, handle, indent=2)

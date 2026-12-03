@@ -2,8 +2,11 @@ import math
 
 import bpy
 
-SKIN = (0.66, 0.36, 0.24, 1.0)
-SLEEVE = (0.030, 0.150, 0.165, 1.0)
+SKIN = (0.74, 0.45, 0.31, 1.0)
+SLEEVE = (0.028, 0.159, 0.171, 1.0)
+CUFF = (0.020, 0.108, 0.118, 1.0)
+CUFF_WIDTH = 0.34
+CUFF_RIDGES = 4
 WRIST_Y = -0.78
 
 FINGERS = [
@@ -101,19 +104,52 @@ def build_sleeve(length):
     sleeve = bpy.context.object
     sleeve.scale = (1.0, 0.72, 1.0)
     bpy.ops.object.shade_smooth()
-    bpy.ops.mesh.primitive_torus_add(
-        major_radius=0.46,
-        minor_radius=0.10,
-        location=(0.0, WRIST_Y, -0.02),
+    knit = clay("clay-sleeve", SLEEVE, 0.12)
+    ribbing = clay("clay-cuff", CUFF, 0.16)
+    sleeve.data.materials.append(knit)
+    parts = [sleeve]
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=48,
+        radius=0.455,
+        depth=CUFF_WIDTH,
+        location=(0.0, WRIST_Y - CUFF_WIDTH / 2 + 0.02, -0.02),
         rotation=(math.radians(90), 0.0, 0.0),
     )
-    cuff = bpy.context.object
-    cuff.scale = (1.0, 0.76, 1.0)
+    band = bpy.context.object
+    band.scale = (1.0, 0.75, 1.0)
     bpy.ops.object.shade_smooth()
-    material = clay("clay-sleeve", SLEEVE, 0.12)
-    sleeve.data.materials.append(material)
-    cuff.data.materials.append(material)
-    return [sleeve, cuff]
+    band.data.materials.append(ribbing)
+    parts.append(band)
+    for index in range(CUFF_RIDGES):
+        offset = 0.02 - CUFF_WIDTH * (index + 0.5) / CUFF_RIDGES
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=0.462,
+            minor_radius=0.026,
+            major_segments=48,
+            minor_segments=12,
+            location=(0.0, WRIST_Y + offset, -0.02),
+            rotation=(math.radians(90), 0.0, 0.0),
+        )
+        ridge = bpy.context.object
+        ridge.scale = (1.0, 0.75, 1.0)
+        bpy.ops.object.shade_smooth()
+        ridge.data.materials.append(ribbing)
+        parts.append(ridge)
+    for edge in (0.02, 0.02 - CUFF_WIDTH):
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=0.45,
+            minor_radius=0.035,
+            major_segments=48,
+            minor_segments=12,
+            location=(0.0, WRIST_Y + edge, -0.02),
+            rotation=(math.radians(90), 0.0, 0.0),
+        )
+        lip = bpy.context.object
+        lip.scale = (1.0, 0.75, 1.0)
+        bpy.ops.object.shade_smooth()
+        lip.data.materials.append(ribbing)
+        parts.append(lip)
+    return parts
 
 
 def build_arm(name, sleeve_length, mirrored=False):

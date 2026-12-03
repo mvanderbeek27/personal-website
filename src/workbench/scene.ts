@@ -24,6 +24,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createArrival, type Arrival, type SheetLayout } from './arrival';
+import { createDaylight, timeOfDay } from './daylight';
 import { createLoops, restPose } from './loops';
 import { mergeStatic } from './merge';
 
@@ -93,10 +94,9 @@ const PITCH_LIMIT = 0.35;
 const LOOP_FRAME_MS = 30;
 const FOLLOW_RATE = 7;
 export const ARRIVAL_MS = 2800;
-const EXPOSURE = 0.95;
 const MAX_PIXEL_RATIO = 1.5;
 const SHADOW_MS = 60;
-const STILL_EXPOSURE = 0.57;
+const STILL_EXPOSURE = 1;
 const PHOTO_WAIT_MS = 800;
 const LITE_QUERY = '(max-width: 899px), (pointer: coarse)';
 
@@ -126,7 +126,6 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = EXPOSURE;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
@@ -141,7 +140,6 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   const hemi = new HemisphereLight(new Color('#F4F6F3'), new Color('#8E9F9D'), 1.1);
   scene.add(hemi);
   const sun = new DirectionalLight(new Color('#FFF4E6'), 2.4);
-  sun.position.set(-4.5, 9, -3.5);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(lite ? 1024 : 2048);
   sun.shadow.camera.left = -9;
@@ -171,6 +169,8 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     draco.dispose();
   }
   scene.add(gltf.scene);
+  const daylight = createDaylight(gltf.scene, scene, sun, hemi, timeOfDay(location.search, new Date()));
+  renderer.toneMappingExposure = daylight.set(1);
 
   const groups = new Map<string, Object3D>();
   const rest = new Map<string, Vector3>();
@@ -523,7 +523,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       arrival.stage.update(progress);
       sway = easeInOutCubic(progress);
       shown = arrivingView(current, sway);
-      renderer.toneMappingExposure = STILL_EXPOSURE + (EXPOSURE - STILL_EXPOSURE) * sway;
+      renderer.toneMappingExposure = STILL_EXPOSURE + (daylight.set(sway) - STILL_EXPOSURE) * sway;
       if (progress === 1) {
         arrival.stage.dispose();
         arrival = null;
@@ -669,7 +669,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   canvas.addEventListener('webglcontextlost', opts.onLost);
 
   resize();
-  const photosReady = applyPhotos(gltf.scene, opts.photos ?? {}, request);
+  const photosReady = applyPhotos(gltf.scene, opts.photos ?? {}, daylight.prepare, request);
 
   return {
     focus(slug, inset) {
@@ -735,7 +735,12 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   };
 }
 
-function applyPhotos(root: Object3D, photos: Record<string, string>, onLoaded: () => void): Promise<unknown> {
+function applyPhotos(
+  root: Object3D,
+  photos: Record<string, string>,
+  prepare: (material: MeshStandardMaterial) => void,
+  onLoaded: () => void,
+): Promise<unknown> {
   const loader = new TextureLoader();
   const pending: Promise<void>[] = [];
   root.updateWorldMatrix(true, true);
@@ -748,7 +753,9 @@ function applyPhotos(root: Object3D, photos: Record<string, string>, onLoaded: (
         (texture) => {
           texture.colorSpace = SRGBColorSpace;
           texture.anisotropy = 4;
-          plane.material = new MeshStandardMaterial({ map: texture, roughness: 0.9 });
+          const printed = new MeshStandardMaterial({ map: texture, roughness: 0.9 });
+          prepare(printed);
+          plane.material = printed;
           onLoaded();
         },
         (err) => console.warn(`photo ${name} failed to load`, err),

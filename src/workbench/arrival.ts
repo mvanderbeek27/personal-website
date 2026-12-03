@@ -73,6 +73,7 @@ const POP_STARTS: Record<string, number> = {
   cradle: 0.4,
   stool: 0.46,
   'anim-plane': 0.5,
+  'desk-lamp': 0.53,
   'proj-llm-router': 0.57,
   'proj-schedulebuild': 0.6,
 };

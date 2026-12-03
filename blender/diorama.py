@@ -13,6 +13,7 @@ BLEND = os.path.join(ROOT, "blender", "diorama.blend")
 AVATAR_IMAGE = os.path.join(ROOT, "src", "assets", "figures", "avatar.jpg")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SAMPLES = int(os.environ.get("DIORAMA_SAMPLES", "96"))
+GLB_LIGHT_BITS = int(os.environ.get("DIORAMA_LIGHT_BITS", "7"))
 
 PALETTE = {
     "paper": "#F6F5F0",
@@ -98,6 +99,7 @@ def mats():
         "cloud": material("cloud", "#FFFFFF", 1.0, emit=0.6),
         "sun_disc": material("sun_disc", "#FFE7A8", 0.5, emit=2.0),
         "marble": material("marble", "#ECE7DE", 0.42),
+        "bulb": material("bulb", "#F3EBDD", 0.4),
     }
 
 
@@ -502,7 +504,27 @@ def build_mug(m, x, y):
     pivot("anim-steam", (x, y, 0.32))
 
 
+LAMP = {"base": (-1.6, 1.85), "elbow": (0.1, -0.2, 0.95), "head": (0.42, -0.62, 1.12)}
+
+
+def build_lamp(m):
+    lamp = pivot("desk-lamp", (*LAMP["base"], 0))
+    elbow, head = Vector(LAMP["elbow"]), Vector(LAMP["head"])
+    cyl("lamp-base", 0.24, 0.07, (0, 0, 0.03), m["ink"], lamp, verts=28, bevel=0.015)
+    sphere("lamp-foot-joint", 0.05, (0, 0, 0.08), m["amber"], lamp, segments=16)
+    rod("lamp-arm-low", (0, 0, 0.08), elbow, 0.03, m["teal"], lamp)
+    sphere("lamp-elbow", 0.055, elbow, m["amber"], lamp, segments=16)
+    rod("lamp-arm-high", elbow, head + Vector((0, 0, 0.1)), 0.028, m["teal"], lamp)
+    bpy.ops.mesh.primitive_cone_add(vertices=28, radius1=0.27, radius2=0.08, depth=0.3, end_fill_type="NOTHING",
+                                    location=head, rotation=(-0.3, 0, 0))
+    shade = bpy.context.object
+    shade.name = "lamp-shade"
+    finish(shade, m["teal"], lamp, 0)
+    sphere("lamp-bulb", 0.075, head + Vector((0, -0.03, -0.07)), m["bulb"], lamp, segments=16)
+
+
 def build_extras(m):
+    build_lamp(m)
     build_mug(m, -1.05, 0.2)
     build_cradle(m, pivot("cradle", (1.2, 0.05, 0), rot=(0, 0, 0.35)))
     build_plane(m)
@@ -1068,6 +1090,22 @@ def render_closeups(scene):
         bpy.data.objects.remove(cam)
 
 
+def save_for_pc(scene, folder):
+    os.makedirs(folder, exist_ok=True)
+    setup_render(scene, 1800, 1100)
+    poster = camera(scene, (0, -0.15, 0.3), 12.2, lens=50)
+    scene.frame_start = scene.frame_end = scene.frame_current = 1
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "poster.blend"), copy=True)
+    bpy.data.objects.remove(poster)
+    setup_render(scene, 960, 720)
+    for frame, (slug, _) in enumerate(PROJECTS, start=1):
+        cam = camera(scene, focus_point(slug), 4.2, lens=55)
+        cam.name = f"cam-{slug}"
+        scene.timeline_markers.new(slug, frame=frame).camera = cam
+    scene.frame_start, scene.frame_end = 1, len(PROJECTS)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "closeups.blend"), copy=True)
+
+
 def export_glb(path):
     bpy.ops.export_scene.gltf(
         filepath=path,
@@ -1078,6 +1116,9 @@ def export_glb(path):
         export_lights=False,
         export_extras=False,
         export_texcoords=False,
+        export_vertex_color="NONE",
+        export_attributes=True,
+        export_draco_generic_quantization=GLB_LIGHT_BITS,
         export_draco_mesh_compression_enable=True,
         export_draco_mesh_compression_level=7,
     )
@@ -1094,7 +1135,10 @@ def main():
     setup_lights(scene)
     bpy.ops.wm.save_as_mainfile(filepath=BLEND)
     if "glb" in ARGS or not ARGS:
-        export_glb(os.path.join(OUT, "diorama.glb"))
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import lightbake
+        lightbake.bake_lighting(scene)
+        export_glb(os.environ.get("DIORAMA_GLB", os.path.join(OUT, "diorama.glb")))
     for g in camera_side_walls(walls):
         for obj in g.children_recursive:
             obj.hide_render = True
@@ -1102,6 +1146,9 @@ def main():
         obj.hide_render = True
     if ARGS != ["glb"]:
         texture_portrait_for_renders()
+    if "pc" in ARGS:
+        save_for_pc(scene, os.environ.get("DIORAMA_PC_DIR", os.path.expanduser("~/.cache/personal-website-render")))
+        return
     if "poster" in ARGS or not ARGS:
         render_poster(scene, os.path.join(OUT, "poster.webp"))
     if "closeups" in ARGS or not ARGS:

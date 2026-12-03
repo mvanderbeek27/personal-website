@@ -1,7 +1,7 @@
 import { BufferGeometry, Material, Matrix4, Mesh, Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const ANCHOR = /^(anim|proj|item|wall|photo)-|^(book\d|cradle|stool|mug.*|portrait|bookshelf|gallery|phone-corner|outside|room|bench)$/;
+const ANCHOR = /^(anim|proj|item|wall|photo)-|^(book\d|cradle|stool|mug.*|portrait|bookshelf|gallery|phone-corner|outside|room|bench|desk-lamp)$/;
 
 interface Batch {
   anchor: Object3D;

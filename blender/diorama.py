@@ -10,7 +10,7 @@ from mathutils import Matrix, Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "public", "diorama")
 BLEND = os.path.join(ROOT, "blender", "diorama.blend")
-AVATAR_IMAGE = os.path.join(ROOT, "src", "assets", "figures", "avatar.jpg")
+AVATAR_IMAGE = os.path.join(ROOT, "src", "assets", "photos", "max-patio.jpg")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SAMPLES = int(os.environ.get("DIORAMA_SAMPLES", "96"))
 GLB_LIGHT_BITS = int(os.environ.get("DIORAMA_LIGHT_BITS", "7"))

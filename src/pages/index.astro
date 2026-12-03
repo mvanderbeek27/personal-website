@@ -11,7 +11,7 @@ import tallStill from '../assets/splash/blueprint-tall.webp';
 import wideClip from '../assets/splash/blueprint-wide.mp4?url';
 import tallClip from '../assets/splash/blueprint-tall.mp4?url';
 import sheetLayout from '../assets/splash/sheet.json';
-import atDesk from '../assets/figures/at-desk.jpg';
+import portrait from '../assets/photos/max-patio.jpg';
 import waving from '../assets/figures/waving.jpg';
 import whiteboard from '../assets/figures/whiteboard.jpg';
 import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
@@ -168,7 +168,14 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
         in Mathematics and a BS in Data Science, expected May 2027. I am a member of Pi Mu Epsilon.
         Next I want to put AI to work in production: building it into real systems, shipping it and keeping it running for real users.
       </p>
-      <Image class="figurine" src={atDesk} widths={[240, 480]} sizes="(max-width: 767px) 7rem, 11rem" alt="" loading="lazy" />
+      <Image
+        class="portrait"
+        src={portrait}
+        widths={[240, 480]}
+        sizes="(max-width: 767px) 7rem, 11rem"
+        alt="Me in a cap, smiling on a sunny restaurant patio strung with colorful paper banners."
+        loading="lazy"
+      />
     </div>
   </section>
 
@@ -833,6 +840,12 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     width: 100%;
     height: auto;
     border-radius: 1.25rem;
+  }
+  .portrait {
+    width: 100%;
+    height: auto;
+    border-radius: 1.25rem;
+    box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--color-fg) 60%, transparent);
   }
   .hero-name {
     display: flex;

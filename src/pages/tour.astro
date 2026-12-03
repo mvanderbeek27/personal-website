@@ -8,7 +8,7 @@ import type { ViewSpec } from '../workbench/scene';
 import soupKitchen from '../assets/photos/soup-kitchen.jpg';
 import sandwiches from '../assets/photos/sock-drive-sandwiches.jpg';
 import handout from '../assets/photos/sock-drive-handout.jpg';
-import avatar from '../assets/figures/avatar.jpg';
+import portrait from '../assets/photos/max-patio.jpg';
 
 const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
 const slugs = projects.map((p) => p.id);
@@ -40,7 +40,7 @@ const photos = [
 ];
 const photoTextures = Object.fromEntries(
   await Promise.all(
-    [...photos.map((ph) => ({ name: ph.name, src: ph.src, width: 1024 })), { name: 'avatar', src: avatar, width: 512 }].map(
+    [...photos.map((ph) => ({ name: ph.name, src: ph.src, width: 1024 })), { name: 'avatar', src: portrait, width: 512 }].map(
       async (ph) => [ph.name, (await getImage({ src: ph.src, width: ph.width, format: 'webp' })).src],
     ),
   ),

@@ -103,7 +103,7 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
     }
   </ul>
 
-  <section class="tour-stop" data-stop={stop('intro')} aria-labelledby="tour-title">
+  <section class="tour-stop" data-stop={stop('intro')} data-guide="intro" aria-labelledby="tour-title">
     <div class="tour-card">
       <p class="meta tour-kicker">Workshop tour</p>
       <h1 id="tour-title" class="tour-name">Maxwell Vanderbeek</h1>
@@ -132,7 +132,7 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
     </div>
   </section>
 
-  <section class="tour-stop" data-stop={stop('router')}>
+  <section class="tour-stop" data-stop={stop('router')} data-guide="router">
     <div class="tour-card tour-card-wide">
       <RouterToy compact />
     </div>

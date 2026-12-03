@@ -12,6 +12,7 @@ import {
 
 export interface Loops {
   update(time: number, highlighted: Set<string>): void;
+  visitor(): Object3D | null;
   dispose(): void;
 }
 
@@ -208,6 +209,9 @@ export function createLoops(root: Object3D, scene: Scene): Loops {
 
       flyPlane(t);
       stroll(t);
+    },
+    visitor() {
+      return walk?.walker.obj ?? null;
     },
     dispose() {
       if (plane) plane.removeFromParent();

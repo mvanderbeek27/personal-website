@@ -26,10 +26,12 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createArrival, type Arrival, type SheetLayout } from './arrival';
 import { createLoops, restPose } from './loops';
 import { mergeStatic } from './merge';
+import { createGuide } from './guide';
 
 export interface WorkbenchOptions {
   canvas: HTMLCanvasElement;
   modelUrl: string;
+  guideUrl?: string;
   slugs: string[];
   photos?: Record<string, string>;
   reducedMotion: boolean;
@@ -60,6 +62,7 @@ export interface Workbench {
   focus(slug: string | null, inset: TourInset): void;
   follow(a: ViewSpec, b: ViewSpec, t: number, inset: TourInset): void;
   arrive(layout: SheetLayout, measure: () => ArrivalCamera): Promise<() => void>;
+  setStop(name: string): void;
   resize(): void;
   dispose(): void;
 }
@@ -160,8 +163,12 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   const draco = new DRACOLoader();
   const loader = new GLTFLoader().setDRACOLoader(draco);
   let gltf;
+  let guideModel;
   try {
-    gltf = await loader.loadAsync(opts.modelUrl);
+    [gltf, guideModel] = await Promise.all([
+      loader.loadAsync(opts.modelUrl),
+      opts.guideUrl ? loader.loadAsync(opts.guideUrl).catch(() => null) : Promise.resolve(null),
+    ]);
   } catch (err) {
     envTarget.dispose();
     renderer.dispose();
@@ -229,6 +236,13 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     const anchorY = slug.startsWith('item-photo-') ? box.min.y + 0.22 : box.max.y + 0.18;
     labelAnchors.set(slug, new Vector3(center.x, anchorY, center.z));
   }
+
+  const guide = guideModel ? createGuide(guideModel, gltf.scene, opts.slugs) : null;
+  if (guide) {
+    scene.add(guide.object);
+    guide.appear();
+  }
+  let stop = 'intro';
 
   mergeStatic(gltf.scene);
   await renderer.compileAsync(scene, camera);
@@ -498,6 +512,8 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       const active = hovered ?? focused;
       if (active) highlighted.add(active);
       loops.update(loopTime, highlighted);
+      const attention = active && !active.startsWith('item-') ? active : null;
+      guide?.update(dt, { stop, attention, visitor: loops.visitor() });
       animating = true;
     }
 
@@ -525,6 +541,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       shown = arrivingView(current, sway);
       renderer.toneMappingExposure = STILL_EXPOSURE + (EXPOSURE - STILL_EXPOSURE) * sway;
       if (progress === 1) {
+        guide?.appear();
         arrival.stage.dispose();
         arrival = null;
       }
@@ -701,6 +718,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       sun.shadow.needsUpdate = true;
       renderer.render(scene, camera);
       arrival?.stage.dispose();
+      guide?.hide();
       const run = {
         stage: createArrival(gltf.scene, scene, layout),
         measure,
@@ -716,8 +734,12 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
         request();
       };
     },
+    setStop(name) {
+      stop = name;
+    },
     resize,
     dispose() {
+      guide?.dispose();
       arrival?.stage.dispose();
       if (frame) cancelAnimationFrame(frame);
       canvas.removeEventListener('pointermove', onMove);

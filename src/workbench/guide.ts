@@ -1,0 +1,381 @@
+import { AnimationAction, AnimationMixer, Box3, LoopOnce, LoopRepeat, Mesh, Object3D, Vector2, Vector3 } from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export interface GuideState {
+  stop: string;
+  attention: string | null;
+  visitor: Object3D | null;
+}
+
+export interface Guide {
+  object: Object3D;
+  appear(): void;
+  hide(): void;
+  update(dt: number, state: GuideState): void;
+  dispose(): void;
+}
+
+type Clip = 'idle' | 'walk' | 'wave' | 'point' | 'sit';
+
+interface Goal {
+  key: string;
+  at: Vector2;
+  face: Vector2;
+  clip: Clip;
+  edge?: boolean;
+}
+
+const DESK = { minX: -3.55, maxX: 3.55, minZ: -2.12, maxZ: 2.12 };
+const EDGE = { x: 3.72, z: 2.28 };
+const CELL = 0.08;
+const CLEARANCE = 0.11;
+const REACH_HEIGHT = 0.55;
+const SCALE = 1.25;
+const WALK_SPEED = 0.509 * SCALE;
+const TURN_RATE = 9;
+const FADE = 0.25;
+const SIT_DROP = 0.125 * SCALE;
+const POP_SECONDS = 0.4;
+const WAVE_SECONDS = 2.0;
+const POINT_SECONDS = 3.2;
+const WANDER_PAUSE = 2.5;
+const REST_SECONDS = 9;
+const REST_SPOT = new Vector2(0.95, EDGE.z - 0.06);
+const BESIDE = new Vector2(0.62, 0.5);
+const START = new Vector2(-0.6, 1.75);
+const CAMERA_FACING = new Vector2(0.62, 1).normalize();
+const SKIP = /^(room|bench|anim-plane|desk-top|desk-body|wall-)/;
+const WALL_TARGETS: Record<string, { name: string; clip: Clip }> = {
+  research: { name: 'bookshelf', clip: 'point' },
+  volunteering: { name: 'gallery', clip: 'point' },
+  contact: { name: 'phone-corner', clip: 'wave' },
+};
+
+function skipped(obj: Object3D): boolean {
+  for (let node: Object3D | null = obj; node; node = node.parent) if (SKIP.test(node.name)) return true;
+  return false;
+}
+
+class Grid {
+  readonly cols = Math.round((DESK.maxX - DESK.minX) / CELL) + 1;
+  readonly rows = Math.round((DESK.maxZ - DESK.minZ) / CELL) + 1;
+  readonly blocked = new Uint8Array(this.cols * this.rows);
+
+  cellOf(p: Vector2): [number, number] {
+    const c = Math.round((Math.min(DESK.maxX, Math.max(DESK.minX, p.x)) - DESK.minX) / CELL);
+    const r = Math.round((Math.min(DESK.maxZ, Math.max(DESK.minZ, p.y)) - DESK.minZ) / CELL);
+    return [c, r];
+  }
+
+  point(c: number, r: number): Vector2 {
+    return new Vector2(DESK.minX + c * CELL, DESK.minZ + r * CELL);
+  }
+
+  free(c: number, r: number): boolean {
+    return c >= 0 && r >= 0 && c < this.cols && r < this.rows && !this.blocked[r * this.cols + c];
+  }
+
+  block(box: Box3) {
+    const [c0, r0] = this.cellOf(new Vector2(box.min.x - CLEARANCE, box.min.z - CLEARANCE));
+    const [c1, r1] = this.cellOf(new Vector2(box.max.x + CLEARANCE, box.max.z + CLEARANCE));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) this.blocked[r * this.cols + c] = 1;
+  }
+
+  nearestFree(p: Vector2): [number, number] | null {
+    const [sc, sr] = this.cellOf(p);
+    const seen = new Uint8Array(this.blocked.length);
+    const queue: [number, number][] = [[sc, sr]];
+    seen[sr * this.cols + sc] = 1;
+    for (let i = 0; i < queue.length; i++) {
+      const [c, r] = queue[i];
+      if (this.free(c, r)) return [c, r];
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nc = c + dc;
+        const nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= this.cols || nr >= this.rows || seen[nr * this.cols + nc]) continue;
+        seen[nr * this.cols + nc] = 1;
+        queue.push([nc, nr]);
+      }
+    }
+    return null;
+  }
+
+  clearLine(a: Vector2, b: Vector2): boolean {
+    const steps = Math.ceil(a.distanceTo(b) / (CELL / 2));
+    for (let i = 0; i <= steps; i++) {
+      const [c, r] = this.cellOf(new Vector2().lerpVectors(a, b, i / Math.max(1, steps)));
+      if (!this.free(c, r)) return false;
+    }
+    return true;
+  }
+
+  route(from: Vector2, to: Vector2): Vector2[] | null {
+    const start = this.nearestFree(from);
+    const goal = this.nearestFree(to);
+    if (!start || !goal) return null;
+    const n = this.blocked.length;
+    const cost = new Float32Array(n).fill(Infinity);
+    const came = new Int32Array(n).fill(-1);
+    const closed = new Uint8Array(n);
+    const open: number[] = [];
+    const s = start[1] * this.cols + start[0];
+    const g = goal[1] * this.cols + goal[0];
+    const h = (i: number) => {
+      const dx = Math.abs((i % this.cols) - goal[0]);
+      const dy = Math.abs(Math.floor(i / this.cols) - goal[1]);
+      return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+    };
+    cost[s] = 0;
+    open.push(s);
+    while (open.length) {
+      let best = 0;
+      for (let i = 1; i < open.length; i++) if (cost[open[i]] + h(open[i]) < cost[open[best]] + h(open[best])) best = i;
+      const cur = open.splice(best, 1)[0];
+      if (cur === g) break;
+      closed[cur] = 1;
+      const c = cur % this.cols;
+      const r = Math.floor(cur / this.cols);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dc && !dr) continue;
+          const nc = c + dc;
+          const nr = r + dr;
+          if (!this.free(nc, nr) || (dc && dr && (!this.free(c + dc, r) || !this.free(c, r + dr)))) continue;
+          const ni = nr * this.cols + nc;
+          if (closed[ni]) continue;
+          const next = cost[cur] + (dc && dr ? Math.SQRT2 : 1);
+          if (next < cost[ni]) {
+            if (cost[ni] === Infinity) open.push(ni);
+            cost[ni] = next;
+            came[ni] = cur;
+          }
+        }
+      }
+    }
+    if (came[g] === -1 && g !== s) return null;
+    const cells: Vector2[] = [];
+    for (let i = g; i !== -1; i = came[i]) cells.unshift(this.point(i % this.cols, Math.floor(i / this.cols)));
+    const path: Vector2[] = [];
+    let anchor = from.clone();
+    let k = 0;
+    while (k < cells.length) {
+      let far = k;
+      for (let j = cells.length - 1; j > k; j--) {
+        if (this.clearLine(anchor, cells[j])) {
+          far = j;
+          break;
+        }
+      }
+      path.push(cells[far]);
+      anchor = cells[far];
+      k = far + 1;
+    }
+    return path;
+  }
+}
+
+function centerOf(obj: Object3D): Vector3 {
+  return new Box3().setFromObject(obj).getCenter(new Vector3());
+}
+
+function edgePoint(target: Vector3): { at: Vector2; face: Vector2 } {
+  const x = Math.min(EDGE.x, Math.max(-EDGE.x, target.x));
+  const z = Math.min(EDGE.z, Math.max(-EDGE.z, target.z));
+  const sideX = Math.abs(target.x) - EDGE.x;
+  const sideZ = Math.abs(target.z) - EDGE.z;
+  if (sideX > sideZ) return { at: new Vector2(Math.sign(target.x) * (EDGE.x - 0.06), z * 0.9), face: new Vector2(Math.sign(target.x), 0) };
+  return { at: new Vector2(x * 0.92, Math.sign(target.z) * (EDGE.z - 0.06)), face: new Vector2(0, Math.sign(target.z)) };
+}
+
+export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide {
+  const grid = new Grid();
+  desk.updateMatrixWorld(true);
+  desk.traverse((obj) => {
+    if (!(obj instanceof Mesh) || skipped(obj)) return;
+    const box = new Box3().setFromObject(obj);
+    if (box.max.y < 0.02 || box.min.y > REACH_HEIGHT) return;
+    const size = box.getSize(new Vector3());
+    if (size.x > 3 || size.z > 3) return;
+    if (box.max.x < DESK.minX || box.min.x > DESK.maxX || box.max.z < DESK.minZ || box.min.z > DESK.maxZ) return;
+    grid.block(box);
+  });
+
+  const object = model.scene;
+  object.name = 'guide';
+  object.traverse((obj) => {
+    if (obj instanceof Mesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+  const mixer = new AnimationMixer(object);
+  const actions = new Map<Clip, AnimationAction>();
+  for (const clip of model.animations) {
+    const action = mixer.clipAction(clip);
+    action.setLoop(LoopRepeat, Infinity);
+    actions.set(clip.name as Clip, action);
+  }
+
+  const targets = new Map<string, Vector3>();
+  for (const slug of slugs) {
+    const obj = desk.getObjectByName(`proj-${slug}`);
+    if (obj) targets.set(slug, centerOf(obj));
+  }
+  for (const { name } of Object.values(WALL_TARGETS)) {
+    const obj = desk.getObjectByName(name);
+    if (obj) targets.set(name, centerOf(obj));
+  }
+
+  const position = START.clone();
+  let yaw = Math.atan2(CAMERA_FACING.x, CAMERA_FACING.y);
+  let current: Clip | null = null;
+  let goal: Goal | null = null;
+  let path: Vector2[] = [];
+  let arrivedAt = -1;
+  let clock = 0;
+  let wanderIndex = 0;
+  let wanderNext = 0;
+  let popStart = -1;
+  let sitting = 0;
+  const visible = { shown: false };
+  object.visible = false;
+
+  function play(clip: Clip) {
+    if (clip === current) return;
+    const next = actions.get(clip);
+    if (!next) return;
+    const prev = current ? actions.get(current) : null;
+    next.reset();
+    next.setLoop(clip === 'wave' ? LoopOnce : LoopRepeat, Infinity);
+    next.clampWhenFinished = true;
+    next.play();
+    if (prev) prev.crossFadeTo(next, FADE, false);
+    current = clip;
+  }
+
+  function frontOf(slug: string): Goal | null {
+    const t = targets.get(slug);
+    if (!t) return null;
+    const at = new Vector2(t.x + BESIDE.x, t.z + BESIDE.y);
+    const toObject = new Vector2(t.x - at.x, t.z - at.y).normalize();
+    return { key: slug, at, face: toObject.add(CAMERA_FACING).normalize(), clip: 'point' };
+  }
+
+  function wallGoal(stop: string): Goal | null {
+    const spec = WALL_TARGETS[stop];
+    const t = spec && targets.get(spec.name);
+    if (!t) return null;
+    const { at, face } = edgePoint(t);
+    const inside = at.clone().addScaledVector(face, -0.22);
+    return { key: stop, at: inside, face: new Vector2(t.x - inside.x, t.z - inside.y).normalize(), clip: spec.clip };
+  }
+
+  function chooseGoal(state: GuideState): Goal | null {
+    if (state.attention) return frontOf(state.attention);
+    if (state.stop === 'router') return frontOf('llm-router');
+    if (WALL_TARGETS[state.stop]) return wallGoal(state.stop);
+    if (state.stop === 'about') return { key: 'about', at: position.clone(), face: CAMERA_FACING.clone(), clip: 'idle' };
+    if (state.stop === 'work') {
+      if (goal && goal.key !== 'intro' && clock < wanderNext) return goal;
+      const stopIndex = wanderIndex++ % (slugs.length + 1);
+      wanderNext = Infinity;
+      if (stopIndex === slugs.length) {
+        return { key: 'rest', at: REST_SPOT.clone(), face: new Vector2(0, 1), clip: 'sit', edge: true };
+      }
+      return frontOf(slugs[stopIndex]);
+    }
+    return { key: 'intro', at: START.clone(), face: CAMERA_FACING.clone(), clip: 'wave' };
+  }
+
+  function setGoal(next: Goal | null) {
+    if (!next || (goal && goal.key === next.key && goal.clip === next.clip)) return;
+    goal = next;
+    arrivedAt = -1;
+    const route = grid.route(position, next.at) ?? [];
+    path = next.edge ? [...route, next.at.clone()] : route;
+  }
+
+  function turnToward(dir: Vector2, dt: number) {
+    if (dir.lengthSq() < 1e-6) return;
+    const want = Math.atan2(dir.x, dir.y);
+    let delta = want - yaw;
+    delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+    yaw += delta * Math.min(1, dt * TURN_RATE);
+  }
+
+  function place() {
+    const pop = popStart < 0 ? 1 : Math.min(1, (clock - popStart) / POP_SECONDS);
+    const scale = pop < 1 ? Math.sin(pop * Math.PI * 0.5) * (1 + 0.25 * Math.sin(pop * Math.PI)) : 1;
+    object.scale.setScalar(Math.max(0.001, scale) * SCALE);
+    object.position.set(position.x, -SIT_DROP * sitting, position.y);
+    object.rotation.y = yaw;
+  }
+
+  return {
+    object,
+    appear() {
+      if (visible.shown) return;
+      visible.shown = true;
+      object.visible = true;
+      popStart = clock;
+      play('idle');
+      place();
+      mixer.update(0);
+    },
+    hide() {
+      visible.shown = false;
+      object.visible = false;
+    },
+    update(dt, state) {
+      if (!visible.shown) return;
+      clock += dt;
+      setGoal(chooseGoal(state));
+      if (path.length) {
+        const next = path[0];
+        const step = new Vector2().subVectors(next, position);
+        const dist = step.length();
+        const move = WALK_SPEED * dt;
+        sitting = Math.max(0, sitting - dt * 4);
+        if (sitting > 0) {
+          play('sit');
+        } else {
+          turnToward(step, dt);
+          play('walk');
+          if (dist <= move) {
+            position.copy(next);
+            path.shift();
+          } else {
+            position.addScaledVector(step, move / dist);
+          }
+        }
+      } else if (goal) {
+        if (arrivedAt < 0) arrivedAt = clock;
+        const held = clock - arrivedAt;
+        if (state.visitor && (goal.key === 'intro' || held > POINT_SECONDS)) {
+          const v = state.visitor.getWorldPosition(new Vector3());
+          turnToward(new Vector2(v.x - position.x, v.z - position.y), dt);
+          play('idle');
+        } else {
+          turnToward(goal.face, dt);
+          if (goal.clip === 'sit') {
+            sitting = Math.min(1, sitting + dt * 3);
+            play('sit');
+          } else if (goal.clip === 'wave') {
+            play(held < WAVE_SECONDS ? 'wave' : 'idle');
+          } else {
+            play(held < POINT_SECONDS || state.attention ? 'point' : 'idle');
+          }
+        }
+        if (state.stop === 'work' && !state.attention && wanderNext === Infinity) {
+          wanderNext = clock + (goal.clip === 'sit' ? REST_SECONDS : POINT_SECONDS + WANDER_PAUSE);
+        }
+      }
+      mixer.update(dt);
+      place();
+    },
+    dispose() {
+      mixer.stopAllAction();
+      object.removeFromParent();
+    },
+  };
+}

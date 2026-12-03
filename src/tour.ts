@@ -43,6 +43,7 @@ export async function loadTourScene(stage: HTMLElement): Promise<TourScene> {
   const workbench = await createWorkbench({
     canvas: stage.querySelector<HTMLCanvasElement>('[data-tour-canvas]')!,
     modelUrl: '/diorama/diorama.glb',
+    guideUrl: '/diorama/minimax.glb',
     slugs: JSON.parse(stage.dataset.slugs ?? '[]'),
     photos: JSON.parse(stage.dataset.photos ?? '{}'),
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -72,6 +73,7 @@ export function mountTour() {
     el,
     spec: JSON.parse(el.dataset.stop!) as ViewSpec,
     name: el.id,
+    guide: el.dataset.guide ?? el.id,
     labels: el.hasAttribute('data-labels') || allLabels.some((a) => a.dataset.labelStop === el.id),
   }));
 
@@ -166,6 +168,7 @@ export function mountTour() {
     const card = nearest.el.querySelector('.tour-card')?.getBoundingClientRect();
     labelBounds = boundsFor(card);
     workbench.follow(a.spec, b.spec, t, insetFor(card));
+    workbench.setStop(nearest.guide);
     const settled = Math.abs(t - (t < 0.5 ? 0 : 1)) < 0.3;
     showLabelsFor(nearest.labels && settled ? nearest.name : null);
   }

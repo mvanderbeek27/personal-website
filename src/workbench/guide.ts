@@ -76,6 +76,8 @@ const LEG_GRACE_SECONDS = 0.75;
 const PERCH_INSET = 0.08;
 const BOOK_PERCH_FACING = new Vector2(1, 0.18).normalize();
 const PERCH_OFFSET = new Vector3(0.3, 0, 0.35);
+const PHONE_BOOK_SEAT = 0.12;
+const PHONE_BOOK_FACING = new Vector2(0.15, 1).normalize();
 const SKIP = /^(room|bench|anim-plane|desk-top|desk-body|wall-)/;
 const WALL_TARGETS: Record<string, { name: string; clip: Clip; inset: number; slide: number }> = {
   research: { name: 'bookshelf', clip: 'point', inset: 0.02, slide: 0 },
@@ -278,6 +280,12 @@ function edgePerch(obj: Object3D | undefined, face: Vector2): { at: Vector2; fac
   return { at: new Vector2(center.x + face.x * reach, center.z + face.y * reach), face: face.clone(), height: box.max.y };
 }
 
+function cornerSeat(obj: Object3D | undefined): { at: Vector2; face: Vector2; height: number } | null {
+  if (!obj) return null;
+  const box = new Box3().setFromObject(obj);
+  return { at: new Vector2(box.max.x - PHONE_BOOK_SEAT, box.max.z - PERCH_INSET), face: PHONE_BOOK_FACING.clone(), height: box.max.y };
+}
+
 function perchOn(portrait: Object3D | undefined): { at: Vector2; face: Vector2; height: number } | null {
   if (!portrait) return null;
   portrait.updateWorldMatrix(true, false);
@@ -329,6 +337,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
 
   const perch = perchOn(desk.getObjectByName('portrait'));
   const bookPerch = edgePerch(desk.getObjectByName('book2'), BOOK_PERCH_FACING);
+  const phoneBookSeat = cornerSeat(desk.getObjectByName('item-phonebook'));
 
   const position = START.clone();
   let height = 0;
@@ -398,6 +407,9 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     if (state.stop === 'router') return frontOf('llm-router');
     if (state.stop === 'volunteering' && bookPerch) {
       return { key: 'volunteering', at: bookPerch.at.clone(), face: bookPerch.face.clone(), clip: 'sit', height: bookPerch.height };
+    }
+    if (state.stop === 'contact' && phoneBookSeat) {
+      return { key: 'contact', at: phoneBookSeat.at.clone(), face: phoneBookSeat.face.clone(), clip: 'sit', height: phoneBookSeat.height };
     }
     if (WALL_TARGETS[state.stop]) return wallGoal(state.stop);
     if (state.stop === 'about') {

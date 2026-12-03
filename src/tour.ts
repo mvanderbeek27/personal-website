@@ -1,6 +1,6 @@
 import type { TourInset, ViewSpec, Workbench } from './workbench/scene';
 import { placeLabels, type LabelBounds, type LabelPositions } from './workbench/labels';
-import { EGG_IDS, EGGS_FOUND_EVENT, readFound, type EggId } from './workbench/egg-ids';
+import { EGG_IDS, EGGS_FOUND_EVENT, KONAMI, KONAMI_EVENT, readFound, type EggId } from './workbench/egg-ids';
 
 const WIDE_LAYOUT = '(min-width: 900px), (min-width: 560px) and (orientation: landscape)';
 const CARD_GAP_PX = 32;
@@ -73,6 +73,25 @@ export function mountTour() {
   showFoundEggs();
   addEventListener(EGGS_FOUND_EVENT, showFoundEggs);
 
+  const konamiProgress = document.querySelector<HTMLElement>('[data-konami-progress]');
+  let konamiTyped: string[] = [];
+  function konamiMatched(): number {
+    for (let n = konamiTyped.length; n > 0; n--) {
+      if (konamiTyped.slice(-n).every((key, i) => key === KONAMI[i])) return n;
+    }
+    return 0;
+  }
+  function pressKonami(key: string) {
+    konamiTyped = [...konamiTyped, key].slice(-KONAMI.length);
+    const matched = konamiMatched();
+    if (konamiProgress) konamiProgress.textContent = '•'.repeat(matched);
+    if (matched < KONAMI.length) return;
+    konamiTyped = [];
+    if (konamiProgress) konamiProgress.textContent = '';
+    document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
+    dispatchEvent(new Event(KONAMI_EVENT));
+  }
+
   const labelList = document.querySelector<HTMLElement>('[data-tour-labels]');
   const allLabels = [...document.querySelectorAll<HTMLElement>('[data-tour-label]')];
   const labels = new Map<string, HTMLElement>();
@@ -108,8 +127,15 @@ export function mountTour() {
     if (!(panel instanceof HTMLDialogElement) || panel.open) return;
     document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
     panel.showModal();
+    coverScene();
     zoomToOpenProject();
   }
+
+  function coverScene() {
+    workbench?.cover(document.querySelector('dialog[open]:not([data-project])') !== null);
+  }
+
+  for (const panel of document.querySelectorAll('dialog')) panel.addEventListener('close', coverScene);
 
   function zoomToOpenProject() {
     const panel = document.querySelector<HTMLDialogElement>('dialog[data-project][open]');
@@ -126,6 +152,8 @@ export function mountTour() {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    const konamiKey = target.closest<HTMLElement>('[data-konami-key]');
+    if (konamiKey) return pressKonami(konamiKey.dataset.konamiKey!);
     const opener = target.closest<HTMLElement>('[data-open]');
     if (opener) return openPanel(opener.dataset.open!);
     const project = target.closest<HTMLAnchorElement>('a[data-tour-label]');
@@ -273,6 +301,7 @@ export function mountTour() {
         workbench = null;
       };
       workbench.resize();
+      coverScene();
       sync();
     },
   };

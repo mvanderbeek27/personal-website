@@ -67,6 +67,7 @@ export interface Workbench {
   follow(a: ViewSpec, b: ViewSpec, t: number, inset: TourInset): void;
   arrive(layout: SheetLayout, measure: () => ArrivalCamera): Promise<() => void>;
   setStop(name: string): void;
+  cover(covered: boolean): void;
   resize(): void;
   dispose(): void;
 }
@@ -98,12 +99,19 @@ const YAW_PER_PX = 0.005;
 const PITCH_PER_PX = 0.004;
 const PITCH_LIMIT = 0.35;
 const LOOP_FRAME_MS = 30;
+const CALM_FRAME_MS = 66;
+const CALM_AFTER_MS = 15000;
+const UNFOCUSED_CALM_AFTER_MS = 1000;
+const MAX_STEP_S = 0.1;
 const FOLLOW_RATE = 7;
 export const ARRIVAL_MS = 2800;
 const MAX_PIXEL_RATIO = 1.5;
 const SHADOW_MS = 60;
+const CALM_SHADOW_MS = 130;
+const INPUT_EVENTS = ['pointermove', 'pointerdown', 'wheel', 'keydown', 'scroll', 'touchstart'] as const;
 const STILL_EXPOSURE = 1;
 const PHOTO_WAIT_MS = 800;
+const PHONE_BOOK_LABEL_DROP = 0.4;
 const LITE_QUERY = '(max-width: 899px), (pointer: coarse)';
 export const EGG_KEY = 'item-eggs';
 
@@ -129,6 +137,7 @@ function fitDistance(sphere: Sphere, aspect: number, padding: number): number {
 export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench> {
   const { canvas } = opts;
   const lite = matchMedia(LITE_QUERY).matches;
+  const touch = matchMedia('(pointer: coarse)').matches;
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.outputColorSpace = SRGBColorSpace;
@@ -237,7 +246,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     const box = new Box3().setFromObject(obj);
     groupSpheres.set(slug, box.getBoundingSphere(new Sphere()));
     const center = box.getCenter(new Vector3());
-    const anchorY = slug.startsWith('item-photo-') ? box.min.y + 0.22 : box.max.y + 0.18;
+    const anchorY = slug.startsWith('item-photo-')
+      ? box.min.y + 0.22
+      : slug === 'item-phonebook'
+        ? box.min.y - PHONE_BOOK_LABEL_DROP
+        : box.max.y + 0.18;
     labelAnchors.set(slug, new Vector3(center.x, anchorY, center.z));
   }
 
@@ -281,6 +294,9 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   let yawVelocity = 0;
   let dragging = false;
   let inView = true;
+  let covered = false;
+  let lastInput = performance.now();
+  let windowFocused = document.hasFocus();
   let loopTime = 0;
   let lastRender = 0;
   let liftsMoving = false;
@@ -473,7 +489,12 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   }
 
   function looping(): boolean {
-    return !holding() && !opts.reducedMotion && inView && !document.hidden;
+    return !holding() && !opts.reducedMotion && inView && !covered && !document.hidden;
+  }
+
+  function calm(now: number): boolean {
+    const idle = now - lastInput;
+    return idle > CALM_AFTER_MS || (!windowFocused && idle > UNFOCUSED_CALM_AFTER_MS);
   }
 
   function emitPositions() {
@@ -490,14 +511,17 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   }
 
   let frame = 0;
+  let wake = 0;
   let lastTick = performance.now();
 
   function tick() {
     frame = 0;
     const now = performance.now();
     const busy = tweenDuration > 0 || dragging || yawVelocity !== 0 || liftsMoving || followMoving || arrival !== null;
-    if (!busy && now - lastRender < LOOP_FRAME_MS) {
-      request();
+    const resting = calm(now);
+    const frameMs = resting ? CALM_FRAME_MS : LOOP_FRAME_MS;
+    if (!busy && now - lastRender < frameMs) {
+      wakeIn(frameMs - (now - lastRender));
       return;
     }
     let animating = false;
@@ -511,7 +535,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       current = to;
     }
 
-    const dt = Math.min((now - lastTick) / 1000, 0.05);
+    const dt = Math.min((now - lastTick) / 1000, MAX_STEP_S);
     lastTick = now;
 
     if (following && tweenDuration === 0) {
@@ -574,7 +598,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     }
 
     applyView(shown, sway, current);
-    if (arrival || lifting || now - lastShadow > SHADOW_MS) {
+    if (arrival || lifting || now - lastShadow > (resting || touch ? CALM_SHADOW_MS : SHADOW_MS)) {
       sun.shadow.needsUpdate = true;
       lastShadow = now;
     }
@@ -586,6 +610,28 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   function request() {
     if (!frame) frame = requestAnimationFrame(tick);
+  }
+
+  function wakeIn(ms: number) {
+    if (wake) return;
+    wake = window.setTimeout(
+      () => {
+        wake = 0;
+        request();
+      },
+      Math.max(0, ms - 10),
+    );
+  }
+
+  function onInput() {
+    lastInput = performance.now();
+  }
+  function onWindowFocus() {
+    windowFocused = true;
+    onInput();
+  }
+  function onWindowBlur() {
+    windowFocused = false;
   }
 
   function resize() {
@@ -681,7 +727,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     dragging = false;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     if (event.timeStamp - lastDrag.t > 80) yawVelocity = 0;
-    eggs?.spun(yawVelocity);
+    eggs?.spun(yawVelocity, event.pointerType === 'touch');
     canvas.style.cursor = 'grab';
     request();
     return true;
@@ -689,13 +735,16 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   function onCancel(event: PointerEvent) {
     endDrag(event);
   }
+  function onTouchEnd(event: TouchEvent) {
+    if (event.cancelable) event.preventDefault();
+  }
   function onUp(event: PointerEvent) {
     const isClick = downAt !== null && !dragging && event.button === 0 && event.isPrimary;
     endDrag(event);
     if (!isClick) return;
     if (focused || arrival) return opts.onPick(null);
     const target = aim(event);
-    if (eggs?.click(raycaster.ray, target.distance)) return;
+    if (eggs?.click(raycaster.ray, target.distance, event.pointerType === 'touch')) return;
     opts.onPick(target.slug);
   }
 
@@ -708,6 +757,9 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     if (!document.hidden) request();
   }
   document.addEventListener('visibilitychange', onVisibility);
+  for (const type of INPUT_EVENTS) addEventListener(type, onInput, { passive: true, capture: true });
+  addEventListener('focus', onWindowFocus);
+  addEventListener('blur', onWindowBlur);
   canvas.style.cursor = 'grab';
 
   canvas.addEventListener('pointermove', onMove);
@@ -715,6 +767,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
+  canvas.addEventListener('touchend', onTouchEnd, { passive: false });
   canvas.addEventListener('webglcontextlost', opts.onLost);
 
   resize();
@@ -769,6 +822,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     setStop(name) {
       stop = name;
     },
+    cover(next) {
+      if (next === covered) return;
+      covered = next;
+      request();
+    },
     resize,
     dispose() {
       eggs?.dispose();
@@ -777,17 +835,23 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       guide?.dispose();
       arrival?.stage.dispose();
       if (frame) cancelAnimationFrame(frame);
+      clearTimeout(wake);
+      for (const type of INPUT_EVENTS) removeEventListener(type, onInput, { capture: true });
+      removeEventListener('focus', onWindowFocus);
+      removeEventListener('blur', onWindowBlur);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
       canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('touchend', onTouchEnd);
       canvas.removeEventListener('webglcontextlost', opts.onLost);
       visibility.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       loops.dispose();
       envTarget.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
 }

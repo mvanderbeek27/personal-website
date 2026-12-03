@@ -24,7 +24,7 @@ import {
 import type { Daylight } from './daylight';
 import type { Guide } from './guide';
 import type { Loops } from './loops';
-import { EGG_IDS, EGGS_FOUND_EVENT, FOUND_KEY, ROUTED_EVENT, readFound, type EggId } from './egg-ids';
+import { EGG_IDS, EGGS_FOUND_EVENT, FOUND_KEY, KONAMI, KONAMI_EVENT, ROUTED_EVENT, readFound, type EggId } from './egg-ids';
 
 export interface EggContext {
   scene: Scene;
@@ -43,14 +43,15 @@ export interface EggContext {
 export interface Eggs {
   update(dt: number): void;
   hovering(ray: Ray, blockedAt: number): boolean;
-  click(ray: Ray, blockedAt: number): boolean;
-  spun(speed: number): void;
+  click(ray: Ray, blockedAt: number, touch: boolean): boolean;
+  spun(speed: number, touch: boolean): void;
   dispose(): void;
 }
 
 interface Hotspot {
   center: Vector3;
   radius: number;
+  touchRadius?: number;
   priority?: number;
   live(): boolean;
   press(): void;
@@ -76,6 +77,7 @@ const MAIL_FLIGHT = 0.9;
 const MAIL_LANDING = new Vector3(-0.62, 0, 0.42);
 
 const SPIN_SPEED = 6.5;
+const TOUCH_SPIN_SPEED = 4.3;
 const PULL_SECONDS = 2.6;
 const HOLD_SECONDS = 0.7;
 const SPIT_SECONDS = 1.5;
@@ -86,7 +88,6 @@ const WINDOW_RADIUS = 1.0;
 const UFO_CHANCE = 1 / 8;
 const UFO_SECONDS = 5.2;
 const DISCO_SECONDS = 6.5;
-const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
 
 const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
@@ -218,7 +219,7 @@ export function createEggs(ctx: EggContext): Eggs {
     mesh.rotation.z = 0.07;
     mesh.receiveShadow = true;
     add(mesh, root.getObjectByName('wall-back') ?? scene);
-    hotspots.push({ center: NOTE_SPOT.clone(), radius: NOTE_SIZE * 0.8, live: () => true, press: ctx.openKey });
+    hotspots.push({ center: NOTE_SPOT.clone(), radius: NOTE_SIZE * 0.8, touchRadius: NOTE_SIZE * 1.3, live: () => true, press: ctx.openKey });
     return { redraw: () => void document.fonts.ready.then(draw) };
   })();
   note.redraw();
@@ -546,6 +547,7 @@ export function createEggs(ctx: EggContext): Eggs {
     hotspots.push({
       center: at,
       radius: 0.5,
+      touchRadius: 0.85,
       priority: 1,
       live: () => {
         const visitor = loops.visitor();
@@ -651,6 +653,7 @@ export function createEggs(ctx: EggContext): Eggs {
       }
     }
     addEventListener('keydown', onKey);
+    addEventListener(KONAMI_EVENT, start);
 
     return {
       running: () => t >= 0,
@@ -680,18 +683,20 @@ export function createEggs(ctx: EggContext): Eggs {
       },
       dispose() {
         removeEventListener('keydown', onKey);
+        removeEventListener(KONAMI_EVENT, start);
       },
     };
   })();
 
   const toCenter = new Vector3();
 
-  function hotspotAt(ray: Ray, blockedAt: number): Hotspot | null {
+  function hotspotAt(ray: Ray, blockedAt: number, touch = false): Hotspot | null {
     let best: Hotspot | null = null;
     let bestDistance = Infinity;
     for (const spot of hotspots) {
       if (!spot.live()) continue;
-      if (ray.distanceSqToPoint(spot.center) > spot.radius * spot.radius) continue;
+      const radius = touch ? (spot.touchRadius ?? spot.radius) : spot.radius;
+      if (ray.distanceSqToPoint(spot.center) > radius * radius) continue;
       const distance = toCenter.subVectors(spot.center, ray.origin).dot(ray.direction);
       if (distance <= 0 || distance >= blockedAt + spot.radius * 0.5) continue;
       const rank = (spot.priority ?? 0) - (best?.priority ?? 0);
@@ -715,13 +720,13 @@ export function createEggs(ctx: EggContext): Eggs {
     hovering(ray, blockedAt) {
       return hotspotAt(ray, blockedAt) !== null;
     },
-    click(ray, blockedAt) {
-      const spot = hotspotAt(ray, blockedAt);
+    click(ray, blockedAt, touch) {
+      const spot = hotspotAt(ray, blockedAt, touch);
       spot?.press();
       return spot !== null;
     },
-    spun(speed) {
-      if (Math.abs(speed) >= SPIN_SPEED) blackHole?.trigger();
+    spun(speed, touch) {
+      if (Math.abs(speed) >= (touch ? TOUCH_SPIN_SPEED : SPIN_SPEED)) blackHole?.trigger();
     },
     dispose() {
       router?.dispose();

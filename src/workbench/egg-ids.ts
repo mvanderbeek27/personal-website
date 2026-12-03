@@ -12,3 +12,6 @@ export function readFound(): Set<EggId> {
     return new Set();
   }
 }
+
+export const KONAMI_EVENT = 'eggs:konami';
+export const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];

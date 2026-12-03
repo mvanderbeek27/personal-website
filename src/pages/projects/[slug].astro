@@ -14,14 +14,21 @@ const { title, oneLine, role, dates, metric, stack, links } = entry.data;
 
 <BaseLayout title={title} description={oneLine} path={`/projects/${entry.id}/`}>
   <a class="back-link" href="/#work">Back to selected work</a>
-  <img
+  <video
     class="project-hero"
-    src={`/diorama/${entry.id}.webp`}
-    alt=""
+    autoplay
+    muted
+    loop
+    playsinline
+    preload="metadata"
+    poster={`/diorama/${entry.id}.webp`}
     width="960"
     height="720"
-    fetchpriority="high"
-  />
+    aria-hidden="true"
+  >
+    <source src={`/diorama/loops/${entry.id}.webm`} type="video/webm" />
+    <source src={`/diorama/loops/${entry.id}.mp4`} type="video/mp4" />
+  </video>
   <h1>{title}</h1>
   <p>{oneLine}</p>
   <p class="metric">{metric}</p>
@@ -67,5 +74,14 @@ const { title, oneLine, role, dates, metric, stack, links } = entry.data;
       }
     });
     videos.forEach((video) => watcher.observe(video));
+  }
+</script>
+
+<script>
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const video of document.querySelectorAll<HTMLVideoElement>('.project-hero')) {
+      video.removeAttribute('autoplay');
+      video.pause();
+    }
   }
 </script>

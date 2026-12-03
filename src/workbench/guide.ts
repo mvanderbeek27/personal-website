@@ -235,6 +235,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   let clock = 0;
   let wanderIndex = 0;
   let wanderNext = 0;
+  let lastStop = '';
   let popStart = -1;
   let sitting = 0;
   const visible = { shown: false };
@@ -243,7 +244,10 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   function play(clip: Clip) {
     if (clip === current) return;
     const next = actions.get(clip);
-    if (!next) return;
+    if (!next) {
+      current = clip;
+      return;
+    }
     const prev = current ? actions.get(current) : null;
     next.reset();
     next.setLoop(clip === 'wave' ? LoopOnce : LoopRepeat, Infinity);
@@ -271,7 +275,8 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   }
 
   function chooseGoal(state: GuideState): Goal | null {
-    if (state.attention) return frontOf(state.attention);
+    const attended = state.attention ? frontOf(state.attention) : null;
+    if (attended) return attended;
     if (state.stop === 'router') return frontOf('llm-router');
     if (WALL_TARGETS[state.stop]) return wallGoal(state.stop);
     if (state.stop === 'about') return { key: 'about', at: position.clone(), face: CAMERA_FACING.clone(), clip: 'idle' };
@@ -291,7 +296,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     if (!next || (goal && goal.key === next.key && goal.clip === next.clip)) return;
     goal = next;
     arrivedAt = -1;
-    const route = grid.route(position, next.at) ?? [];
+    const route = grid.route(position, next.at) ?? [next.at.clone()];
     path = next.edge ? [...route, next.at.clone()] : route;
   }
 
@@ -329,6 +334,10 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     update(dt, state) {
       if (!visible.shown) return;
       clock += dt;
+      if (state.stop !== lastStop) {
+        lastStop = state.stop;
+        wanderNext = 0;
+      }
       setGoal(chooseGoal(state));
       if (path.length) {
         const next = path[0];
@@ -375,7 +384,13 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     },
     dispose() {
       mixer.stopAllAction();
+      mixer.uncacheRoot(object);
       object.removeFromParent();
+      object.traverse((child) => {
+        if (!(child instanceof Mesh)) return;
+        child.geometry.dispose();
+        for (const material of [child.material].flat()) material.dispose();
+      });
     },
   };
 }

@@ -583,7 +583,8 @@ def main():
     if "publish-stills" in ARGS:
         publish_stills(os.path.join(CACHE, "stills"))
     if "preview" in ARGS:
-        clip = ARGS[ARGS.index("preview") + 1] if len(ARGS) > ARGS.index("preview") + 1 else "turn"
+        after = ARGS[ARGS.index("preview") + 1:]
+        clip = after[0] if after and (after[0] in CLIPS or after[0] in ("turn", "poses")) else "turn"
         preview_scene(rig, clip, CLIPS.get(clip, (None, 4))[1])
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(CACHE, f"preview-{clip}.blend"))
 

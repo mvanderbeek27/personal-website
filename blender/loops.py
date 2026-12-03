@@ -20,9 +20,9 @@ TOWARD_CAMERA = Vector((0.62, -1.0)).normalized()
 
 SPOTS = {
     "trec-dragun": {"at": (0.9, 0.1), "yaw": -38, "action": "point", "scale": 1.3},
-    "schedulebuild": {"at": (0.95, 0.3), "yaw": -38, "action": "point", "scale": 1.15},
+    "schedulebuild": {"at": (0.9, 0.45), "yaw": -38, "action": "point", "scale": 1.1},
     "llm-router": {"at": (0.8, 0.7), "yaw": -38, "action": "point", "scale": 1.3},
-    "attention-galaxy": {"at": (1.0, 0.0), "yaw": -38, "action": "point", "scale": 1.3},
+    "attention-galaxy": {"at": (0.75, 0.4), "yaw": -38, "action": "point", "scale": 1.2},
     "job-digest": {"at": (1.0, 0.0), "yaw": -38, "action": "point", "scale": 1.3},
     "receipt-splitter": {"at": (1.0, 0.0), "yaw": 12, "action": "wave", "scale": 1.3},
     "agent-huddle": {"at": (-0.6, 0.5), "yaw": 24, "action": "wave", "scale": 1.3},

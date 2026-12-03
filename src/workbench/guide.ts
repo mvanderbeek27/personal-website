@@ -12,8 +12,11 @@ export interface Guide {
   appear(): void;
   hide(): void;
   update(dt: number, state: GuideState): void;
+  perform(act: Act, seconds: number): void;
   dispose(): void;
 }
+
+export type Act = 'dance' | 'fan' | 'cheer';
 
 type Clip = 'idle' | 'walk' | 'wave' | 'point' | 'sit';
 
@@ -346,6 +349,9 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   let popStart = -1;
   let sitting = 0;
   let lean = 0;
+  let act: { kind: Act; until: number } | null = null;
+  let bounce = 0;
+  let twirl = 0;
   const visible = { shown: false };
   object.visible = false;
 
@@ -507,12 +513,41 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     const pop = popStart < 0 ? 1 : Math.min(1, (clock - popStart) / POP_SECONDS);
     const scale = pop < 1 ? Math.sin(pop * Math.PI * 0.5) * (1 + 0.25 * Math.sin(pop * Math.PI)) : 1;
     object.scale.setScalar(Math.max(0.001, scale) * SCALE);
-    object.position.set(position.x, height - SIT_DROP * sitting, position.y);
-    object.rotation.set(lean, yaw, 0, 'YXZ');
+    object.position.set(position.x, height - SIT_DROP * sitting + bounce, position.y);
+    object.rotation.set(lean, yaw + twirl, 0, 'YXZ');
+  }
+
+  function waveAgain() {
+    play('wave');
+    const wave = actions.get('wave');
+    if (wave && !wave.isRunning()) wave.reset().play();
+  }
+
+  function applyAct(kind: Act, dt: number) {
+    sitting = Math.max(0, sitting - dt * 4);
+    if (kind === 'dance') {
+      const beat = Math.floor(clock * 2.5);
+      play(beat % 2 ? 'point' : 'wave');
+      bounce = 0.07 * Math.abs(Math.sin(clock * Math.PI * 2.5));
+      twirl += dt * 5;
+    } else if (kind === 'cheer') {
+      waveAgain();
+      bounce = 0.1 * Math.abs(Math.sin(clock * Math.PI * 3));
+    } else {
+      waveAgain();
+      bounce = 0;
+    }
+    if (kind !== 'dance') turnToward(CAMERA_FACING, dt);
   }
 
   return {
     object,
+    perform(kind, seconds) {
+      if (!visible.shown) return;
+      yaw += twirl;
+      twirl = 0;
+      act = { kind, until: clock + seconds };
+    },
     appear() {
       if (visible.shown) return;
       visible.shown = true;
@@ -533,6 +568,18 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
       if (state.stop !== lastStop) {
         lastStop = state.stop;
         wanderNext = 0;
+      }
+      if (act && clock < act.until) {
+        applyAct(act.kind, dt);
+        mixer.update(dt);
+        place();
+        return;
+      }
+      if (act) {
+        act = null;
+        bounce = 0;
+        yaw += twirl;
+        twirl = 0;
       }
       setGoal(chooseGoal(state));
       if (path.length) {

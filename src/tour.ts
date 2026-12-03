@@ -1,5 +1,6 @@
 import type { TourInset, ViewSpec, Workbench } from './workbench/scene';
 import { placeLabels, type LabelBounds, type LabelPositions } from './workbench/labels';
+import { EGG_IDS, EGGS_FOUND_EVENT, readFound, type EggId } from './workbench/egg-ids';
 
 const WIDE_LAYOUT = '(min-width: 900px), (min-width: 560px) and (orientation: landscape)';
 const CARD_GAP_PX = 32;
@@ -59,6 +60,18 @@ export function mountTour() {
   try {
     sessionStorage.setItem('view', 'tour');
   } catch {}
+
+  function showFoundEggs(event?: Event) {
+    const detail = (event as CustomEvent<{ found: EggId[] }> | undefined)?.detail;
+    const found = detail ? new Set(detail.found) : readFound();
+    for (const li of document.querySelectorAll<HTMLElement>('[data-egg]')) {
+      li.classList.toggle('is-found', found.has(li.dataset.egg as EggId));
+    }
+    const count = document.querySelector('[data-eggs-count]');
+    if (count) count.textContent = `${found.size} of ${EGG_IDS.length} found`;
+  }
+  showFoundEggs();
+  addEventListener(EGGS_FOUND_EVENT, showFoundEggs);
 
   const labelList = document.querySelector<HTMLElement>('[data-tour-labels]');
   const allLabels = [...document.querySelectorAll<HTMLElement>('[data-tour-label]')];

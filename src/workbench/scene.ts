@@ -28,6 +28,9 @@ import { createDaylight, timeOfDay } from './daylight';
 import { createLoops, restPose } from './loops';
 import { mergeStatic } from './merge';
 import { createGuide } from './guide';
+import { createEggs, type Eggs } from './eggs';
+import { createPosters } from './posters';
+import { createRightWall } from './right-wall';
 
 export interface WorkbenchOptions {
   canvas: HTMLCanvasElement;
@@ -102,6 +105,7 @@ const SHADOW_MS = 60;
 const STILL_EXPOSURE = 1;
 const PHOTO_WAIT_MS = 800;
 const LITE_QUERY = '(max-width: 899px), (pointer: coarse)';
+export const EGG_KEY = 'item-eggs';
 
 const UP = new Vector3(0, 1, 0);
 const WALL_NORMALS: Record<string, Vector3> = {
@@ -244,7 +248,27 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   }
   let stop = 'intro';
 
+  const eggs: Eggs | null = opts.reducedMotion
+    ? null
+    : createEggs({
+        scene,
+        root: gltf.scene,
+        loops,
+        guide,
+        daylight,
+        sun,
+        setExposure: (exposure) => {
+          renderer.toneMappingExposure = exposure;
+        },
+        stop: () => stop,
+        settled: () => arrival === null,
+        openKey: () => opts.onPick(EGG_KEY),
+        openContact: () => document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }),
+      });
+
   mergeStatic(gltf.scene);
+  const posters = createPosters(gltf.scene.getObjectByName('wall-back') ?? scene);
+  const rightWall = createRightWall(gltf.scene.getObjectByName('wall-right') ?? scene);
   await renderer.compileAsync(scene, camera);
 
   let width = 0;
@@ -514,6 +538,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       loops.update(loopTime, highlighted);
       const attention = active && !active.startsWith('item-') ? active : null;
       guide?.update(dt, { stop, attention, visitor: loops.visitor() });
+      eggs?.update(dt);
       animating = true;
     }
 
@@ -581,16 +606,16 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   const raycaster = new Raycaster();
   const pointer = new Vector2();
 
-  function slugAt(event: PointerEvent): string | null {
+  function aim(event: PointerEvent): { slug: string | null; distance: number } {
     const rect = canvas.getBoundingClientRect();
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObjects(pickables, true)[0];
     for (let obj: Object3D | null = hit?.object ?? null; obj; obj = obj.parent) {
       const key = pickKey(obj.name);
-      if (key) return key;
+      if (key) return { slug: key, distance: hit.distance };
     }
-    return null;
+    return { slug: null, distance: hit?.distance ?? Infinity };
   }
 
   let downAt: { x: number; y: number; id: number } | null = null;
@@ -626,12 +651,14 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       const rect = canvas.getBoundingClientRect();
       parallax.set((event.clientX - rect.left) / rect.width - 0.5, (event.clientY - rect.top) / rect.height - 0.5);
     }
-    const slug = focused || arrival ? null : slugAt(event);
+    const target = focused || arrival ? null : aim(event);
+    const egg = target !== null && eggs !== null && eggs.hovering(raycaster.ray, target.distance);
+    const slug = egg ? null : (target?.slug ?? null);
     if (slug !== hovered) {
       hovered = slug;
-      canvas.style.cursor = slug ? 'pointer' : 'grab';
       opts.onHover(slug);
     }
+    if (target) canvas.style.cursor = slug || egg ? 'pointer' : 'grab';
     request();
   }
 
@@ -654,6 +681,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     dragging = false;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     if (event.timeStamp - lastDrag.t > 80) yawVelocity = 0;
+    eggs?.spun(yawVelocity);
     canvas.style.cursor = 'grab';
     request();
     return true;
@@ -664,7 +692,11 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   function onUp(event: PointerEvent) {
     const isClick = downAt !== null && !dragging && event.button === 0 && event.isPrimary;
     endDrag(event);
-    if (isClick) opts.onPick(focused || arrival ? null : slugAt(event));
+    if (!isClick) return;
+    if (focused || arrival) return opts.onPick(null);
+    const target = aim(event);
+    if (eggs?.click(raycaster.ray, target.distance)) return;
+    opts.onPick(target.slug);
   }
 
   const visibility = new IntersectionObserver(([entry]) => {
@@ -739,6 +771,9 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
     },
     resize,
     dispose() {
+      eggs?.dispose();
+      posters.dispose();
+      rightWall.dispose();
       guide?.dispose();
       arrival?.stage.dispose();
       if (frame) cancelAnimationFrame(frame);

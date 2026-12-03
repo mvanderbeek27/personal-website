@@ -1,4 +1,5 @@
 import { loadRouter } from './router.js';
+import { ROUTED_EVENT } from '../workbench/egg-ids';
 
 type Router = ReturnType<typeof loadRouter>;
 
@@ -40,6 +41,7 @@ export function initRouterToy() {
       const router = await getRouter();
       const r = router.score(text);
       bars.forEach((b, i) => b.classList.toggle('chosen', i === r.tier));
+      dispatchEvent(new Event(ROUTED_EVENT));
       const saved = Math.round(r.savedPct);
       summary.replaceChildren(
         'Routed to ',

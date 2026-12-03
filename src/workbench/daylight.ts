@@ -74,13 +74,16 @@ varying vec3 vBake;
 export interface Daylight {
   readonly time: TimeOfDay;
   prepare(material: MeshStandardMaterial): void;
+  readonly ambient: Color;
   set(mix: number): number;
+  lapse(phase: number): number;
 }
+
+const CYCLE: TimeOfDay[] = ['morning', 'afternoon', 'dusk', 'night'];
 
 interface Tinted {
   material: MeshStandardMaterial;
-  from: Glow;
-  to: Glow;
+  glow: (t: BakedTime) => Glow;
 }
 
 function ambientOf(time: BakedTime): Color {
@@ -120,7 +123,7 @@ export function createDaylight(
   }
 
   const tinted = new Map<string, Tinted>();
-  const glows: Record<string, (t: BakedTime) => Glow> = {
+  const glows: Partial<Record<string, (t: BakedTime) => Glow>> = {
     sky: (t) => t.sky,
     cloud: (t) => t.cloud,
     sun_disc: (t) => t.sunDisc,
@@ -135,9 +138,9 @@ export function createDaylight(
       obj.geometry.deleteAttribute(LIGHT_ATTRIBUTE);
     }
     if (obj.geometry.getAttribute('bake')) prepare(material);
-    const glow = glows[material.name];
+    const glow: ((t: BakedTime) => Glow) | undefined = glows[material.name];
     if (glow && !tinted.has(material.name)) {
-      tinted.set(material.name, { material, from: glow(day), to: glow(goal) });
+      tinted.set(material.name, { material, glow });
     }
   });
 
@@ -155,11 +158,6 @@ export function createDaylight(
     root.add(lamp, lamp.target);
   }
 
-  const live = { from: LIVE[DAY], to: LIVE[time] };
-  const dayDir = new Vector3(...day.sun.dir).normalize();
-  const goalDir = new Vector3(...goal.sun.dir).normalize();
-  const dayAmbient = ambientOf(day);
-  const goalAmbient = ambientOf(goal);
   const a = new Color();
   const b = new Color();
 
@@ -171,28 +169,50 @@ export function createDaylight(
     return from + (to - from) * t;
   }
 
-  function set(mix: number): number {
+  const AMBIENTS = Object.fromEntries(CYCLE.map((name) => [name, ambientOf(TIMES[name])])) as Record<TimeOfDay, Color>;
+  const SUN_DIRS = Object.fromEntries(
+    CYCLE.map((name) => [name, new Vector3(...TIMES[name].sun.dir).normalize()]),
+  ) as Record<TimeOfDay, Vector3>;
+
+  function between(x: TimeOfDay, y: TimeOfDay, mix: number): number {
     const t = Math.min(1, Math.max(0, mix));
-    uniforms.bakeTint.value.copy(dayAmbient).lerp(goalAmbient, t);
-    sun.position.copy(dayDir).lerp(goalDir, t).normalize().multiplyScalar(SUN_DISTANCE);
-    blend(sun.color, day.sun.color, goal.sun.color, t);
-    sun.intensity = lerp(day.sun.intensity, goal.sun.intensity, t);
-    blend(hemi.color, live.from.hemiSky, live.to.hemiSky, t);
-    blend(hemi.groundColor, live.from.hemiGround, live.to.hemiGround, t);
-    hemi.intensity = lerp(live.from.hemi, live.to.hemi, t);
-    scene.environmentIntensity = lerp(live.from.environment, live.to.environment, t);
-    for (const { material, from, to } of tinted.values()) {
+    const p = TIMES[x];
+    const q = TIMES[y];
+    uniforms.bakeTint.value.copy(AMBIENTS[x]).lerp(AMBIENTS[y], t);
+    sun.position.copy(SUN_DIRS[x]).lerp(SUN_DIRS[y], t).normalize().multiplyScalar(SUN_DISTANCE);
+    blend(sun.color, p.sun.color, q.sun.color, t);
+    sun.intensity = lerp(p.sun.intensity, q.sun.intensity, t);
+    blend(hemi.color, LIVE[x].hemiSky, LIVE[y].hemiSky, t);
+    blend(hemi.groundColor, LIVE[x].hemiGround, LIVE[y].hemiGround, t);
+    hemi.intensity = lerp(LIVE[x].hemi, LIVE[y].hemi, t);
+    scene.environmentIntensity = lerp(LIVE[x].environment, LIVE[y].environment, t);
+    for (const { material, glow } of tinted.values()) {
+      const from = glow(p);
+      const to = glow(q);
       blend(material.color, from.color, to.color, t);
       blend(material.emissive, from.color, to.color, t);
       material.emissiveIntensity = lerp(from.emit, to.emit, t);
     }
     if (lamp) {
-      lamp.intensity = lerp(day.lamp.intensity, goal.lamp.intensity, t);
+      lamp.intensity = lerp(p.lamp.intensity, q.lamp.intensity, t);
       lamp.shadow.needsUpdate = true;
     }
     sun.shadow.needsUpdate = true;
-    return lerp(live.from.exposure, live.to.exposure, t);
+    return lerp(LIVE[x].exposure, LIVE[y].exposure, t);
   }
 
-  return { time, prepare, set };
+  function set(mix: number): number {
+    return between(DAY, time, mix);
+  }
+
+  function lapse(phase: number): number {
+    const start = CYCLE.indexOf(time);
+    const along = Math.min(1, Math.max(0, phase)) * CYCLE.length;
+    const step = Math.min(CYCLE.length - 1, Math.floor(along));
+    const x = CYCLE[(start + step) % CYCLE.length];
+    const y = CYCLE[(start + step + 1) % CYCLE.length];
+    return between(x, y, along - step);
+  }
+
+  return { time, ambient: uniforms.bakeTint.value, prepare, set, lapse };
 }

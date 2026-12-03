@@ -45,10 +45,10 @@ const BESIDE = new Vector2(0.62, 0.5);
 const START = new Vector2(-0.6, 1.75);
 const CAMERA_FACING = new Vector2(0.62, 1).normalize();
 const SKIP = /^(room|bench|anim-plane|desk-top|desk-body|wall-)/;
-const WALL_TARGETS: Record<string, { name: string; clip: Clip }> = {
-  research: { name: 'bookshelf', clip: 'point' },
-  volunteering: { name: 'gallery', clip: 'point' },
-  contact: { name: 'phone-corner', clip: 'wave' },
+const WALL_TARGETS: Record<string, { name: string; clip: Clip; inset: number; slide: number }> = {
+  research: { name: 'bookshelf', clip: 'point', inset: 0.02, slide: 0 },
+  volunteering: { name: 'gallery', clip: 'point', inset: 0.02, slide: -0.9 },
+  contact: { name: 'phone-corner', clip: 'wave', inset: 0.22, slide: 0.5 },
 };
 
 function skipped(obj: Object3D): boolean {
@@ -178,6 +178,10 @@ function centerOf(obj: Object3D): Vector3 {
   return new Box3().setFromObject(obj).getCenter(new Vector3());
 }
 
+function clampTo(value: number, limit: number): number {
+  return Math.min(limit, Math.max(-limit, value));
+}
+
 function edgePoint(target: Vector3): { at: Vector2; face: Vector2 } {
   const x = Math.min(EDGE.x, Math.max(-EDGE.x, target.x));
   const z = Math.min(EDGE.z, Math.max(-EDGE.z, target.z));
@@ -270,8 +274,11 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     const t = spec && targets.get(spec.name);
     if (!t) return null;
     const { at, face } = edgePoint(t);
-    const inside = at.clone().addScaledVector(face, -0.22);
-    return { key: stop, at: inside, face: new Vector2(t.x - inside.x, t.z - inside.y).normalize(), clip: spec.clip };
+    const along = new Vector2(-face.y, face.x);
+    const inside = at.clone().addScaledVector(face, -spec.inset).addScaledVector(along, spec.slide);
+    inside.set(clampTo(inside.x, EDGE.x - 0.06), clampTo(inside.y, EDGE.z - 0.06));
+    const toTarget = new Vector2(t.x - inside.x, t.z - inside.y).normalize();
+    return { key: stop, at: inside, face: toTarget.add(CAMERA_FACING).normalize(), clip: spec.clip };
   }
 
   function chooseGoal(state: GuideState): Goal | null {

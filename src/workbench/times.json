@@ -1,0 +1,143 @@
+{
+  "scale": 2.0,
+  "default": "afternoon",
+  "lamp": {
+    "color": "#FFC98A",
+    "position": [
+      -1.18,
+      0.9545,
+      -1.1704
+    ],
+    "target": [
+      -1.18,
+      -0.383,
+      -0.7567
+    ]
+  },
+  "times": {
+    "afternoon": {
+      "sun": {
+        "dir": [
+          -0.5713,
+          0.7071,
+          0.4166
+        ],
+        "color": "#FFF9F3",
+        "intensity": 2.4
+      },
+      "ambient": {
+        "color": "#FFFFFF",
+        "strength": 1.0
+      },
+      "sky": {
+        "color": "#E4F3F2",
+        "emit": 1.4
+      },
+      "cloud": {
+        "color": "#FFFFFF",
+        "emit": 0.6
+      },
+      "sunDisc": {
+        "color": "#FFE7A8",
+        "emit": 2.0
+      },
+      "lamp": {
+        "glow": 0.0,
+        "intensity": 0.0
+      }
+    },
+    "morning": {
+      "sun": {
+        "dir": [
+          0.498,
+          0.342,
+          -0.7969
+        ],
+        "color": "#E4EEFF",
+        "intensity": 2.2
+      },
+      "ambient": {
+        "color": "#E3ECF8",
+        "strength": 0.95
+      },
+      "sky": {
+        "color": "#D3E6F5",
+        "emit": 1.35
+      },
+      "cloud": {
+        "color": "#FCEFF2",
+        "emit": 0.6
+      },
+      "sunDisc": {
+        "color": "#FFF4D8",
+        "emit": 2.2
+      },
+      "lamp": {
+        "glow": 0.0,
+        "intensity": 0.0
+      }
+    },
+    "dusk": {
+      "sun": {
+        "dir": [
+          -0.9531,
+          0.225,
+          0.2026
+        ],
+        "color": "#FFB56B",
+        "intensity": 2.3
+      },
+      "ambient": {
+        "color": "#F6CFAA",
+        "strength": 0.78
+      },
+      "sky": {
+        "color": "#F4BE86",
+        "emit": 1.25
+      },
+      "cloud": {
+        "color": "#F7C7A4",
+        "emit": 0.5
+      },
+      "sunDisc": {
+        "color": "#FFB04A",
+        "emit": 2.6
+      },
+      "lamp": {
+        "glow": 0.0,
+        "intensity": 0.0
+      }
+    },
+    "night": {
+      "sun": {
+        "dir": [
+          0.2106,
+          0.788,
+          0.5785
+        ],
+        "color": "#B4C6FF",
+        "intensity": 0.7
+      },
+      "ambient": {
+        "color": "#7183A8",
+        "strength": 0.3
+      },
+      "sky": {
+        "color": "#2C3F62",
+        "emit": 1.0
+      },
+      "cloud": {
+        "color": "#46536B",
+        "emit": 0.25
+      },
+      "sunDisc": {
+        "color": "#EEF2F7",
+        "emit": 1.6
+      },
+      "lamp": {
+        "glow": 6.0,
+        "intensity": 9.0
+      }
+    }
+  }
+}

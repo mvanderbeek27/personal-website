@@ -442,6 +442,134 @@ def preview_scene(rig, clip, frames):
     scene.frame_set(1)
 
 
+STUDIO = "#DCE4E0"
+FIGURES = os.path.join(diorama.ROOT, "src", "assets", "figures")
+
+STILLS = [
+    {
+        "name": "whiteboard",
+        "pose": {"arm.L": (-70, 0, -30), "arm.R": (4, 0, 8), "head": (2, 14, 0), "spine": (2, 8, 0)},
+        "yaw": 32,
+        "cam": (0.55, -2.1, 0.62),
+        "aim": (0.2, 0, 0.36),
+    },
+    {
+        "name": "at-desk",
+        "pose": {"leg.L": (-88, 0, 2), "leg.R": (-88, 0, -2), "arm.L": (-58, 0, 10), "arm.R": (-58, 0, -10),
+                 "head": (14, 0, 0), "spine": (6, 0, 0)},
+        "yaw": 0,
+        "drop": 0.035,
+        "cam": (1.05, -1.75, 0.8),
+        "aim": (0.05, -0.12, 0.25),
+    },
+    {
+        "name": "waving",
+        "pose": {"arm.R": (-18, 0, 136), "arm.L": (0, 0, -6), "head": (-4, -8, 6), "spine": (0, -5, 4)},
+        "yaw": -12,
+        "cam": (0.35, -2.05, 0.5),
+        "aim": (0.0, 0, 0.34),
+    },
+]
+
+
+def build_easel(m):
+    board = diorama.pivot("still-whiteboard", (0.34, -0.12, 0), rot=(0, 0, math.radians(-28)))
+    diorama.box("easel-board", (0.36, 0.025, 0.27), (0, 0, 0.48), m["paper"], board, bevel=0.012)
+    diorama.box("easel-frame", (0.39, 0.02, 0.3), (0, 0.006, 0.48), m["teal"], board, bevel=0.014)
+    for x, y in ((-0.13, -0.03), (0.13, -0.03), (0, 0.12)):
+        diorama.rod(f"easel-leg{x}{y}", (x * 0.9, y * 0.3, 0.34), (x, y, 0.0), 0.009, m["teal"], board)
+    for i, (x, z, w) in enumerate(((-0.08, 0.53, 0.1), (0.07, 0.56, 0.07), (0.05, 0.44, 0.11), (-0.1, 0.42, 0.05))):
+        diorama.box(f"easel-mark{i}", (w, 0.004, 0.012), (x, -0.016, z), m["amber"] if i % 2 == 0 else m["teal"], board,
+                    bevel=0)
+    return board
+
+
+def build_workdesk(m):
+    desk = diorama.pivot("still-desk", (0, 0, 0))
+    diorama.box("mini-desk-top", (0.5, 0.3, 0.025), (0, -0.25, 0.2), m["sage"], desk, bevel=0.01)
+    for x in (-0.22, 0.22):
+        for y in (-0.37, -0.13):
+            diorama.cyl(f"mini-desk-leg{x}{y}", 0.012, 0.19, (x, y, 0.095), m["sage"], desk, verts=12, bevel=0)
+    diorama.cyl("mini-stool", 0.07, 0.025, (0, 0.035, 0.125), m["sage"], desk, verts=24, bevel=0.008)
+    for a in range(3):
+        ang = 2 * math.pi * a / 3
+        diorama.cyl(f"mini-stool-leg{a}", 0.008, 0.12, (0.045 * math.cos(ang), 0.035 + 0.045 * math.sin(ang), 0.056),
+                    m["sage"], desk, verts=8, bevel=0)
+    laptop = diorama.pivot("mini-laptop", (0, -0.22, 0.2125))
+    laptop.parent = desk
+    diorama.box("laptop-base", (0.16, 0.11, 0.008), (0, 0, 0.004), m["steel"], laptop, bevel=0.003)
+    diorama.box("laptop-lid", (0.16, 0.006, 0.105), (0, -0.058, 0.055), m["steel"], laptop, rot=(math.radians(-12), 0, 0),
+                bevel=0.003)
+    diorama.box("laptop-screen", (0.145, 0.002, 0.09), (0, -0.054, 0.056), m["teal_glow"], laptop,
+                rot=(math.radians(-12), 0, 0), bevel=0)
+    return desk
+
+
+def keyed_visibility(obj, frames_on, total):
+    for f in range(1, total + 1):
+        for o in [obj, *obj.children_recursive]:
+            o.hide_render = f not in frames_on
+            o.keyframe_insert("hide_render", frame=f)
+
+
+def stills_scene(rig):
+    scene = bpy.context.scene
+    m = diorama.mats()
+    world = bpy.data.worlds.new("studio")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = diorama.rgba(STUDIO)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
+    scene.world = world
+    key = bpy.data.objects.new("key", bpy.data.lights.new("key", "AREA"))
+    key.data.energy = 80
+    key.data.size = 1.6
+    key.location = (-1.2, -1.4, 2.0)
+    key.rotation_euler = (Vector((0, 0, 0.3)) - key.location).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(key)
+    floor_mat = diorama.material("studio-floor", STUDIO, 0.9)
+    floor = diorama.box("studio-floor", (12, 12, 0.1), (0, 0, -0.05), floor_mat, bevel=0)
+    floor.is_shadow_catcher = True
+    diorama.setup_render(scene, 1024, 1024, transparent=True)
+    scene.cycles.samples = 128
+    scene.view_settings.view_transform = "Standard"
+    scene.render.image_settings.file_format = "PNG"
+    easel = build_easel(m)
+    desk = build_workdesk(m)
+    keyed_visibility(easel, {1}, len(STILLS))
+    keyed_visibility(desk, {2}, len(STILLS))
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    cam.data.lens = 70
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    sheet = bpy.data.actions.new("stills")
+    rig.animation_data.action = sheet
+    for i, still in enumerate(STILLS):
+        f = i + 1
+        pose(rig, f, still["pose"], 0.0)
+        rig.location = (0, 0, -still.get("drop", 0.0))
+        rig.rotation_euler = (0, 0, math.radians(still["yaw"]))
+        rig.keyframe_insert("location", frame=f)
+        rig.keyframe_insert("rotation_euler", frame=f)
+        cam.location = still["cam"]
+        cam.rotation_euler = (Vector(still["aim"]) - Vector(still["cam"])).to_track_quat("-Z", "Y").to_euler()
+        cam.keyframe_insert("location", frame=f)
+        cam.keyframe_insert("rotation_euler", frame=f)
+    scene.frame_start, scene.frame_end = 1, len(STILLS)
+    scene.frame_set(1)
+    path = os.path.join(CACHE, "stills.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    print(f"minimax: saved {path}")
+
+
+def publish_stills(frames_dir):
+    from PIL import Image
+    for i, still in enumerate(STILLS):
+        src = os.path.join(frames_dir, f"frame_{i + 1:04d}.png")
+        shot = Image.open(src).convert("RGBA")
+        backdrop = Image.new("RGBA", shot.size, STUDIO)
+        Image.alpha_composite(backdrop, shot).convert("RGB").save(os.path.join(FIGURES, f"{still['name']}.jpg"), quality=86)
+
+
 def main():
     os.makedirs(CACHE, exist_ok=True)
     diorama.reset()
@@ -450,6 +578,10 @@ def main():
     animate(rig)
     if "glb" in ARGS or not ARGS:
         export(rig)
+    if "stills" in ARGS:
+        stills_scene(rig)
+    if "publish-stills" in ARGS:
+        publish_stills(os.path.join(CACHE, "stills"))
     if "preview" in ARGS:
         clip = ARGS[ARGS.index("preview") + 1] if len(ARGS) > ARGS.index("preview") + 1 else "turn"
         preview_scene(rig, clip, CLIPS.get(clip, (None, 4))[1])

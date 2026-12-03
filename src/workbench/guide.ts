@@ -23,12 +23,26 @@ interface Goal {
   face: Vector2;
   clip: Clip;
   edge?: boolean;
+  height?: number;
+}
+
+interface Leg {
+  to: Vector2;
+  height: number;
+  fly: boolean;
+}
+
+interface Flight {
+  from: Vector3;
+  to: Vector3;
+  t: number;
+  duration: number;
 }
 
 const DESK = { minX: -3.55, maxX: 3.55, minZ: -2.12, maxZ: 2.12 };
 const EDGE = { x: 3.72, z: 2.28 };
 const CELL = 0.08;
-const CLEARANCE = 0.11;
+const CLEARANCE = 0.19;
 const REACH_HEIGHT = 0.55;
 const SCALE = 1.25;
 const WALK_SPEED = 0.509 * SCALE;
@@ -42,8 +56,14 @@ const WANDER_PAUSE = 2.5;
 const REST_SECONDS = 9;
 const REST_SPOT = new Vector2(0.95, EDGE.z - 0.06);
 const BESIDE = new Vector2(0.62, 0.5);
+const BESIDE_FOR: Record<string, Vector2> = { 'llm-router': new Vector2(1.15, 0.1) };
 const START = new Vector2(-0.6, 1.75);
 const CAMERA_FACING = new Vector2(0.62, 1).normalize();
+const FLY_SPEED = 2.4;
+const FLY_MIN_SECONDS = 0.6;
+const CRUISE = 0.95;
+const FLY_LEAN = 0.85;
+const PERCH_OFFSET = new Vector3(0.3, 0, 0.35);
 const SKIP = /^(room|bench|anim-plane|desk-top|desk-body|wall-)/;
 const WALL_TARGETS: Record<string, { name: string; clip: Clip; inset: number; slide: number }> = {
   research: { name: 'bookshelf', clip: 'point', inset: 0.02, slide: 0 },
@@ -119,7 +139,8 @@ class Grid {
     const closed = new Uint8Array(n);
     const open: number[] = [];
     const s = start[1] * this.cols + start[0];
-    const g = goal[1] * this.cols + goal[0];
+    let g = goal[1] * this.cols + goal[0];
+    let nearest = s;
     const h = (i: number) => {
       const dx = Math.abs((i % this.cols) - goal[0]);
       const dy = Math.abs(Math.floor(i / this.cols) - goal[1]);
@@ -132,6 +153,7 @@ class Grid {
       for (let i = 1; i < open.length; i++) if (cost[open[i]] + h(open[i]) < cost[open[best]] + h(open[best])) best = i;
       const cur = open.splice(best, 1)[0];
       if (cur === g) break;
+      if (h(cur) < h(nearest)) nearest = cur;
       closed[cur] = 1;
       const c = cur % this.cols;
       const r = Math.floor(cur / this.cols);
@@ -152,7 +174,7 @@ class Grid {
         }
       }
     }
-    if (came[g] === -1 && g !== s) return null;
+    if (came[g] === -1 && g !== s) g = nearest;
     const cells: Vector2[] = [];
     for (let i = g; i !== -1; i = came[i]) cells.unshift(this.point(i % this.cols, Math.floor(i / this.cols)));
     const path: Vector2[] = [];
@@ -189,6 +211,15 @@ function edgePoint(target: Vector3): { at: Vector2; face: Vector2 } {
   const sideZ = Math.abs(target.z) - EDGE.z;
   if (sideX > sideZ) return { at: new Vector2(Math.sign(target.x) * (EDGE.x - 0.06), z * 0.9), face: new Vector2(Math.sign(target.x), 0) };
   return { at: new Vector2(x * 0.92, Math.sign(target.z) * (EDGE.z - 0.06)), face: new Vector2(0, Math.sign(target.z)) };
+}
+
+function perchOn(portrait: Object3D | undefined): { at: Vector2; face: Vector2; height: number } | null {
+  if (!portrait) return null;
+  portrait.updateWorldMatrix(true, false);
+  const seat = portrait.localToWorld(PERCH_OFFSET.clone());
+  const origin = portrait.localToWorld(new Vector3());
+  const front = portrait.localToWorld(new Vector3(0, 0, 1)).sub(origin);
+  return { at: new Vector2(seat.x, seat.z), face: new Vector2(front.x, front.z).normalize(), height: seat.y };
 }
 
 export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide {
@@ -230,11 +261,15 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     if (obj) targets.set(name, centerOf(obj));
   }
 
+  const perch = perchOn(desk.getObjectByName('portrait'));
+
   const position = START.clone();
+  let height = 0;
+  let flight: Flight | null = null;
   let yaw = Math.atan2(CAMERA_FACING.x, CAMERA_FACING.y);
   let current: Clip | null = null;
   let goal: Goal | null = null;
-  let path: Vector2[] = [];
+  let path: Leg[] = [];
   let arrivedAt = -1;
   let clock = 0;
   let wanderIndex = 0;
@@ -242,6 +277,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   let lastStop = '';
   let popStart = -1;
   let sitting = 0;
+  let lean = 0;
   const visible = { shown: false };
   object.visible = false;
 
@@ -264,7 +300,8 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   function frontOf(slug: string): Goal | null {
     const t = targets.get(slug);
     if (!t) return null;
-    const at = new Vector2(t.x + BESIDE.x, t.z + BESIDE.y);
+    const beside = BESIDE_FOR[slug] ?? BESIDE;
+    const at = new Vector2(t.x + beside.x, t.z + beside.y);
     const toObject = new Vector2(t.x - at.x, t.z - at.y).normalize();
     return { key: slug, at, face: toObject.add(CAMERA_FACING).normalize(), clip: 'point' };
   }
@@ -286,7 +323,10 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     if (attended) return attended;
     if (state.stop === 'router') return frontOf('llm-router');
     if (WALL_TARGETS[state.stop]) return wallGoal(state.stop);
-    if (state.stop === 'about') return { key: 'about', at: position.clone(), face: CAMERA_FACING.clone(), clip: 'idle' };
+    if (state.stop === 'about') {
+      if (perch) return { key: 'about', at: perch.at.clone(), face: perch.face.clone(), clip: 'sit', height: perch.height };
+      return { key: 'about', at: position.clone(), face: CAMERA_FACING.clone(), clip: 'idle' };
+    }
     if (state.stop === 'work') {
       if (goal && goal.key !== 'intro' && clock < wanderNext) return goal;
       const stopIndex = wanderIndex++ % (slugs.length + 1);
@@ -299,12 +339,58 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     return { key: 'intro', at: START.clone(), face: CAMERA_FACING.clone(), clip: 'wave' };
   }
 
+  function walk(from: Vector2, to: Vector2, edge: boolean): Leg[] {
+    const route = grid.route(from, to) ?? [];
+    const points = edge ? [...route, to.clone()] : route;
+    return points.map((p) => ({ to: p, height: 0, fly: false }));
+  }
+
+  function airlift(from: Vector2, to: Vector2, landing: number): Leg[] {
+    return [
+      { to: from.clone(), height: CRUISE, fly: true },
+      { to: to.clone(), height: CRUISE, fly: true },
+      { to: to.clone(), height: landing, fly: true },
+    ];
+  }
+
+  function landingSpot(near: Vector2): Vector2 {
+    const cell = grid.nearestFree(near);
+    return cell ? grid.point(cell[0], cell[1]) : near.clone();
+  }
+
   function setGoal(next: Goal | null) {
     if (!next || (goal && goal.key === next.key && goal.clip === next.clip)) return;
     goal = next;
     arrivedAt = -1;
-    const route = grid.route(position, next.at) ?? [next.at.clone()];
-    path = next.edge ? [...route, next.at.clone()] : route;
+    const target = next.height ?? 0;
+    if (height === 0 && target === 0) {
+      path = walk(position, next.at, !!next.edge);
+    } else if (target !== 0) {
+      path = airlift(position, next.at, target);
+    } else {
+      const landing = landingSpot(next.at);
+      path = [...airlift(position, landing, 0), ...walk(landing, next.at, !!next.edge)];
+    }
+  }
+
+  function fly(dt: number) {
+    if (!flight) return;
+    flight.t = Math.min(1, flight.t + dt / flight.duration);
+    const k = flight.t;
+    const eased = k * k * (3 - 2 * k);
+    const across = Math.hypot(flight.to.x - flight.from.x, flight.to.z - flight.from.z);
+    position.set(
+      flight.from.x + (flight.to.x - flight.from.x) * eased,
+      flight.from.z + (flight.to.z - flight.from.z) * eased,
+    );
+    height = flight.from.y + (flight.to.y - flight.from.y) * eased;
+    lean = across > 0.3 ? FLY_LEAN * Math.sin(Math.PI * k) : 0;
+    if (k >= 1) {
+      height = flight.to.y;
+      lean = 0;
+      flight = null;
+      path.shift();
+    }
   }
 
   function turnToward(dir: Vector2, dt: number) {
@@ -319,8 +405,8 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     const pop = popStart < 0 ? 1 : Math.min(1, (clock - popStart) / POP_SECONDS);
     const scale = pop < 1 ? Math.sin(pop * Math.PI * 0.5) * (1 + 0.25 * Math.sin(pop * Math.PI)) : 1;
     object.scale.setScalar(Math.max(0.001, scale) * SCALE);
-    object.position.set(position.x, -SIT_DROP * sitting, position.y);
-    object.rotation.y = yaw;
+    object.position.set(position.x, height - SIT_DROP * sitting, position.y);
+    object.rotation.set(lean, yaw, 0, 'YXZ');
   }
 
   return {
@@ -345,20 +431,31 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
         lastStop = state.stop;
         wanderNext = 0;
       }
-      setGoal(chooseGoal(state));
+      if (!path[0]?.fly) setGoal(chooseGoal(state));
       if (path.length) {
-        const next = path[0];
+        const leg = path[0];
+        const next = leg.to;
         const step = new Vector2().subVectors(next, position);
         const dist = step.length();
         const move = WALK_SPEED * dt;
         sitting = Math.max(0, sitting - dt * 4);
         if (sitting > 0) {
           play('sit');
+        } else if (leg.fly) {
+          if (!flight) {
+            const from = new Vector3(position.x, height, position.y);
+            const to = new Vector3(next.x, leg.height, next.y);
+            flight = { from, to, t: 0, duration: Math.max(FLY_MIN_SECONDS, from.distanceTo(to) / FLY_SPEED) };
+          }
+          turnToward(step, dt);
+          play('point');
+          fly(dt);
         } else {
           turnToward(step, dt);
           play('walk');
           if (dist <= move) {
             position.copy(next);
+            height = leg.height;
             path.shift();
           } else {
             position.addScaledVector(step, move / dist);
@@ -367,7 +464,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
       } else if (goal) {
         if (arrivedAt < 0) arrivedAt = clock;
         const held = clock - arrivedAt;
-        if (state.visitor && (goal.key === 'intro' || held > POINT_SECONDS)) {
+        if (state.visitor && goal.clip !== 'sit' && (goal.key === 'intro' || held > POINT_SECONDS)) {
           const v = state.visitor.getWorldPosition(new Vector3());
           turnToward(new Vector2(v.x - position.x, v.z - position.y), dt);
           play('idle');

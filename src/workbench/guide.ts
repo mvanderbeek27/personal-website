@@ -24,6 +24,7 @@ interface Goal {
   clip: Clip;
   edge?: boolean;
   height?: number;
+  stroll?: boolean;
 }
 
 interface Leg {
@@ -62,7 +63,15 @@ const CAMERA_FACING = new Vector2(0.62, 1).normalize();
 const FLY_SPEED = 2.4;
 const FLY_MIN_SECONDS = 0.6;
 const CRUISE = 0.95;
+const CRUISE_MARGIN = 0.08;
+const LONG_WALK = 3.2;
 const FLY_LEAN = 0.85;
+const STOP_SETTLE_SECONDS = 0.35;
+const ATTENTION_SETTLE_SECONDS = 0.15;
+const LEG_SLACK = 1.5;
+const LEG_GRACE_SECONDS = 0.75;
+const PERCH_INSET = 0.08;
+const BOOK_PERCH_FACING = new Vector2(1, 0.18).normalize();
 const PERCH_OFFSET = new Vector3(0.3, 0, 0.35);
 const SKIP = /^(room|bench|anim-plane|desk-top|desk-body|wall-)/;
 const WALL_TARGETS: Record<string, { name: string; clip: Clip; inset: number; slide: number }> = {
@@ -80,6 +89,7 @@ class Grid {
   readonly cols = Math.round((DESK.maxX - DESK.minX) / CELL) + 1;
   readonly rows = Math.round((DESK.maxZ - DESK.minZ) / CELL) + 1;
   readonly blocked = new Uint8Array(this.cols * this.rows);
+  readonly tops = new Float32Array(this.cols * this.rows);
 
   cellOf(p: Vector2): [number, number] {
     const c = Math.round((Math.min(DESK.maxX, Math.max(DESK.minX, p.x)) - DESK.minX) / CELL);
@@ -99,6 +109,24 @@ class Grid {
     const [c0, r0] = this.cellOf(new Vector2(box.min.x - CLEARANCE, box.min.z - CLEARANCE));
     const [c1, r1] = this.cellOf(new Vector2(box.max.x + CLEARANCE, box.max.z + CLEARANCE));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) this.blocked[r * this.cols + c] = 1;
+  }
+
+  recordTop(box: Box3) {
+    const [c0, r0] = this.cellOf(new Vector2(box.min.x - CLEARANCE, box.min.z - CLEARANCE));
+    const [c1, r1] = this.cellOf(new Vector2(box.max.x + CLEARANCE, box.max.z + CLEARANCE));
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) this.tops[r * this.cols + c] = Math.max(this.tops[r * this.cols + c], box.max.y);
+    }
+  }
+
+  cruiseOver(a: Vector2, b: Vector2): number {
+    const steps = Math.ceil(a.distanceTo(b) / (CELL / 2));
+    let top = 0;
+    for (let i = 0; i <= steps; i++) {
+      const [c, r] = this.cellOf(new Vector2().lerpVectors(a, b, i / Math.max(1, steps)));
+      top = Math.max(top, this.tops[r * this.cols + c]);
+    }
+    return Math.max(CRUISE, top + CRUISE_MARGIN);
   }
 
   nearestFree(p: Vector2): [number, number] | null {
@@ -129,7 +157,7 @@ class Grid {
     return true;
   }
 
-  route(from: Vector2, to: Vector2): Vector2[] | null {
+  route(from: Vector2, to: Vector2): { points: Vector2[]; reached: boolean } | null {
     const start = this.nearestFree(from);
     const goal = this.nearestFree(to);
     if (!start || !goal) return null;
@@ -174,7 +202,8 @@ class Grid {
         }
       }
     }
-    if (came[g] === -1 && g !== s) g = nearest;
+    const reached = came[g] !== -1 || g === s;
+    if (!reached) g = nearest;
     const cells: Vector2[] = [];
     for (let i = g; i !== -1; i = came[i]) cells.unshift(this.point(i % this.cols, Math.floor(i / this.cols)));
     const path: Vector2[] = [];
@@ -192,7 +221,7 @@ class Grid {
       anchor = cells[far];
       k = far + 1;
     }
-    return path;
+    return { points: path, reached };
   }
 }
 
@@ -213,6 +242,39 @@ function edgePoint(target: Vector3): { at: Vector2; face: Vector2 } {
   return { at: new Vector2(x * 0.92, Math.sign(target.z) * (EDGE.z - 0.06)), face: new Vector2(0, Math.sign(target.z)) };
 }
 
+function pathLength(from: Vector2, legs: Leg[]): number {
+  let total = 0;
+  let at = from;
+  for (const leg of legs) {
+    total += at.distanceTo(leg.to);
+    at = leg.to;
+  }
+  return total;
+}
+
+function settler<T>(initial: T, seconds: number): (next: T, now: number) => T {
+  let value = initial;
+  let pending = initial;
+  let since = 0;
+  return (next, now) => {
+    if (next !== pending) {
+      pending = next;
+      since = now;
+    }
+    if (pending !== value && now - since >= seconds) value = pending;
+    return value;
+  };
+}
+
+function edgePerch(obj: Object3D | undefined, face: Vector2): { at: Vector2; face: Vector2; height: number } | null {
+  if (!obj) return null;
+  const box = new Box3().setFromObject(obj);
+  const center = box.getCenter(new Vector3());
+  const half = box.getSize(new Vector3()).multiplyScalar(0.5);
+  const reach = Math.min(half.x / Math.abs(face.x || 1e-6), half.z / Math.abs(face.y || 1e-6)) - PERCH_INSET;
+  return { at: new Vector2(center.x + face.x * reach, center.z + face.y * reach), face: face.clone(), height: box.max.y };
+}
+
 function perchOn(portrait: Object3D | undefined): { at: Vector2; face: Vector2; height: number } | null {
   if (!portrait) return null;
   portrait.updateWorldMatrix(true, false);
@@ -228,11 +290,12 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   desk.traverse((obj) => {
     if (!(obj instanceof Mesh) || skipped(obj)) return;
     const box = new Box3().setFromObject(obj);
-    if (box.max.y < 0.02 || box.min.y > REACH_HEIGHT) return;
+    if (box.max.y < 0.02) return;
     const size = box.getSize(new Vector3());
     if (size.x > 3 || size.z > 3) return;
     if (box.max.x < DESK.minX || box.min.x > DESK.maxX || box.max.z < DESK.minZ || box.min.z > DESK.maxZ) return;
-    grid.block(box);
+    grid.recordTop(box);
+    if (box.min.y <= REACH_HEIGHT) grid.block(box);
   });
 
   const object = model.scene;
@@ -262,6 +325,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   }
 
   const perch = perchOn(desk.getObjectByName('portrait'));
+  const bookPerch = edgePerch(desk.getObjectByName('book2'), BOOK_PERCH_FACING);
 
   const position = START.clone();
   let height = 0;
@@ -275,6 +339,10 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
   let wanderIndex = 0;
   let wanderNext = 0;
   let lastStop = '';
+  let legTime = 0;
+  let legBudget = -1;
+  const settleStop = settler('intro', STOP_SETTLE_SECONDS);
+  const settleAttention = settler<string | null>(null, ATTENTION_SETTLE_SECONDS);
   let popStart = -1;
   let sitting = 0;
   let lean = 0;
@@ -322,6 +390,9 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     const attended = state.attention ? frontOf(state.attention) : null;
     if (attended) return attended;
     if (state.stop === 'router') return frontOf('llm-router');
+    if (state.stop === 'volunteering' && bookPerch) {
+      return { key: 'volunteering', at: bookPerch.at.clone(), face: bookPerch.face.clone(), clip: 'sit', height: bookPerch.height };
+    }
     if (WALL_TARGETS[state.stop]) return wallGoal(state.stop);
     if (state.stop === 'about') {
       if (perch) return { key: 'about', at: perch.at.clone(), face: perch.face.clone(), clip: 'sit', height: perch.height };
@@ -332,23 +403,26 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
       const stopIndex = wanderIndex++ % (slugs.length + 1);
       wanderNext = Infinity;
       if (stopIndex === slugs.length) {
-        return { key: 'rest', at: REST_SPOT.clone(), face: new Vector2(0, 1), clip: 'sit', edge: true };
+        return { key: 'rest', at: REST_SPOT.clone(), face: new Vector2(0, 1), clip: 'sit', edge: true, stroll: true };
       }
-      return frontOf(slugs[stopIndex]);
+      const wander = frontOf(slugs[stopIndex]);
+      return wander && { ...wander, stroll: true };
     }
     return { key: 'intro', at: START.clone(), face: CAMERA_FACING.clone(), clip: 'wave' };
   }
 
-  function walk(from: Vector2, to: Vector2, edge: boolean): Leg[] {
-    const route = grid.route(from, to) ?? [];
-    const points = edge ? [...route, to.clone()] : route;
+  function walk(from: Vector2, to: Vector2, edge: boolean): Leg[] | null {
+    const route = grid.route(from, to);
+    if (!route?.reached) return null;
+    const points = edge ? [...route.points, to.clone()] : route.points;
     return points.map((p) => ({ to: p, height: 0, fly: false }));
   }
 
   function airlift(from: Vector2, to: Vector2, landing: number): Leg[] {
+    const cruise = Math.max(height, grid.cruiseOver(from, to));
     return [
-      { to: from.clone(), height: CRUISE, fly: true },
-      { to: to.clone(), height: CRUISE, fly: true },
+      { to: from.clone(), height: cruise, fly: true },
+      { to: to.clone(), height: cruise, fly: true },
       { to: to.clone(), height: landing, fly: true },
     ];
   }
@@ -358,18 +432,45 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
     return cell ? grid.point(cell[0], cell[1]) : near.clone();
   }
 
+  function startLeg() {
+    legTime = 0;
+    legBudget = -1;
+  }
+
+  function finishLeg(leg: Leg) {
+    position.copy(leg.to);
+    height = leg.height;
+    path.shift();
+    startLeg();
+  }
+
+  function recover() {
+    position.copy(START);
+    yaw = Math.atan2(CAMERA_FACING.x, CAMERA_FACING.y);
+    height = 0;
+    sitting = 0;
+    lean = 0;
+    flight = null;
+    path = [];
+    goal = null;
+  }
+
   function setGoal(next: Goal | null) {
     if (!next || (goal && goal.key === next.key && goal.clip === next.clip)) return;
     goal = next;
     arrivedAt = -1;
+    flight = null;
+    lean = 0;
+    startLeg();
     const target = next.height ?? 0;
-    if (height === 0 && target === 0) {
-      path = walk(position, next.at, !!next.edge);
+    const walking = height === 0 && target === 0 ? walk(position, next.at, !!next.edge) : null;
+    if (walking && (next.stroll || pathLength(position, walking) <= LONG_WALK)) {
+      path = walking;
     } else if (target !== 0) {
       path = airlift(position, next.at, target);
     } else {
       const landing = landingSpot(next.at);
-      path = [...airlift(position, landing, 0), ...walk(landing, next.at, !!next.edge)];
+      path = [...airlift(position, landing, 0), ...(walk(landing, next.at, !!next.edge) ?? [])];
     }
   }
 
@@ -390,6 +491,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
       lean = 0;
       flight = null;
       path.shift();
+      startLeg();
     }
   }
 
@@ -424,14 +526,15 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
       visible.shown = false;
       object.visible = false;
     },
-    update(dt, state) {
+    update(dt, raw) {
       if (!visible.shown) return;
       clock += dt;
+      const state = { ...raw, stop: settleStop(raw.stop, clock), attention: settleAttention(raw.attention, clock) };
       if (state.stop !== lastStop) {
         lastStop = state.stop;
         wanderNext = 0;
       }
-      if (!path[0]?.fly) setGoal(chooseGoal(state));
+      setGoal(chooseGoal(state));
       if (path.length) {
         const leg = path[0];
         const next = leg.to;
@@ -442,21 +545,23 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
         if (sitting > 0) {
           play('sit');
         } else if (leg.fly) {
-          if (!flight) {
-            const from = new Vector3(position.x, height, position.y);
-            const to = new Vector3(next.x, leg.height, next.y);
-            flight = { from, to, t: 0, duration: Math.max(FLY_MIN_SECONDS, from.distanceTo(to) / FLY_SPEED) };
+          const from = new Vector3(position.x, height, position.y);
+          const to = new Vector3(next.x, leg.height, next.y);
+          if (!flight && from.distanceTo(to) < 0.01) {
+            finishLeg(leg);
+          } else {
+            flight ??= { from, to, t: 0, duration: Math.max(FLY_MIN_SECONDS, from.distanceTo(to) / FLY_SPEED) };
+            turnToward(step, dt);
+            play('point');
+            fly(dt);
           }
-          turnToward(step, dt);
-          play('point');
-          fly(dt);
         } else {
           turnToward(step, dt);
           play('walk');
-          if (dist <= move) {
-            position.copy(next);
-            height = leg.height;
-            path.shift();
+          if (legBudget < 0) legBudget = (dist / WALK_SPEED) * LEG_SLACK + LEG_GRACE_SECONDS;
+          legTime += dt;
+          if (dist <= move || legTime > legBudget) {
+            finishLeg(leg);
           } else {
             position.addScaledVector(step, move / dist);
           }
@@ -483,6 +588,7 @@ export function createGuide(model: GLTF, desk: Object3D, slugs: string[]): Guide
           wanderNext = clock + (goal.clip === 'sit' ? REST_SECONDS : POINT_SECONDS + WANDER_PAUSE);
         }
       }
+      if (![position.x, position.y, height, yaw].every(Number.isFinite)) recover();
       mixer.update(dt);
       place();
     },

@@ -1,0 +1,42 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Privacy"
+  description="Privacy policy for this website and for Claude Gmail, a personal tool that connects my own Gmail accounts to my coding assistant."
+  path="/privacy/"
+>
+  <h1>Privacy</h1>
+  <p>Last updated December 3, 2026.</p>
+
+  <h2>This website</h2>
+  <p>
+    This site has no accounts, forms, cookies, ads or analytics. It doesn't collect personal information. The host,
+    Vercel, may keep standard server logs such as IP addresses for security and reliability.
+  </p>
+
+  <h2>Claude Gmail</h2>
+  <p>
+    Claude Gmail is a personal tool that connects my own Gmail accounts to Claude Code, the AI coding assistant I use on
+    my laptop. It isn't offered to anyone else, and only accounts I own can sign in to it.
+  </p>
+  <ul>
+    <li>It reads, searches and, when I ask it to, sends email in my own accounts.</li>
+    <li>Its sign-in tokens are stored only on my laptop. Nothing is stored on a server of mine.</li>
+    <li>Email content is sent to the AI model only when I ask it to work with that email.</li>
+    <li>No data is sold, shared for advertising or used to train AI models.</li>
+    <li>
+      Any account can withdraw access at any time from
+      <a href="https://myaccount.google.com/permissions">Google account permissions</a>.
+    </li>
+  </ul>
+  <p>
+    Its use of information received from Google APIs follows the
+    <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+    including the Limited Use requirements.
+  </p>
+
+  <h2>Contact</h2>
+  <p><a href="mailto:mvanderbeek27@gmail.com">mvanderbeek27@gmail.com</a></p>
+</BaseLayout>

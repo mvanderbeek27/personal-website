@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://maxwell-vanderbeek.me/sitemap-index.xml

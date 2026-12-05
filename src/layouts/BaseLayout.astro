@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
 import '../styles/motion.css';
-import { NAME, SITE_URL, OG_IMAGE, RESUME, GITHUB } from '../site';
+import { NAME, SITE_URL, OG_IMAGE, RESUME, GITHUB, LINKEDIN, POSITIONING } from '../site';
 
 interface Props {
   title?: string;
@@ -14,6 +14,30 @@ const { title, description, path, navBase = '/' } = Astro.props;
 const fullTitle = title ? `${title} | ${NAME}` : NAME;
 const canonical = new URL(path ?? Astro.url.pathname, SITE_URL).href;
 const ogImage = new URL(OG_IMAGE, SITE_URL).href;
+const isHome = canonical === new URL('/', SITE_URL).href;
+const personSchema = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
+      name: NAME,
+      publisher: { '@id': `${SITE_URL}/#person` },
+    },
+    {
+      '@type': 'Person',
+      '@id': `${SITE_URL}/#person`,
+      name: NAME,
+      url: `${SITE_URL}/`,
+      image: ogImage,
+      description: POSITIONING,
+      jobTitle: 'Computer Science student',
+      alumniOf: { '@type': 'CollegeOrUniversity', name: 'Siena University' },
+      sameAs: [GITHUB, LINKEDIN],
+    },
+  ],
+});
 ---
 
 <!doctype html>
@@ -38,6 +62,7 @@ const ogImage = new URL(OG_IMAGE, SITE_URL).href;
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
+    {isHome && <script is:inline type="application/ld+json" set:html={personSchema} />}
     <slot name="head" />
     <script is:inline defer src="/_vercel/insights/script.js"></script>
   </head>

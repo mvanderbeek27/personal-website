@@ -202,7 +202,6 @@ export function createArrival(root: Object3D, scene: Scene, layout: SheetLayout)
   }
   addTrip('proj-attention-galaxy', 0.14, () => new Vector3(-sideX - 0.02, 0, -1.72));
   addTrip('proj-job-digest', 0.18, () => new Vector3(sideX - 0.08, 0, -1.5), Math.PI / 2, 0.9);
-  addTrip('proj-agent-huddle', 0.46, () => new Vector3(sideX, 0, -0.35), -Math.PI / 2, 0.9);
 
   const mug = find('mug');
   if (mug) {

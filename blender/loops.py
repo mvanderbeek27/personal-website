@@ -25,7 +25,6 @@ SPOTS = {
     "attention-galaxy": {"at": (0.75, 0.4), "yaw": -38, "action": "point", "scale": 1.2},
     "job-digest": {"at": (1.0, 0.0), "yaw": -38, "action": "point", "scale": 1.3},
     "receipt-splitter": {"at": (1.0, 0.0), "yaw": 12, "action": "wave", "scale": 1.3},
-    "agent-huddle": {"at": (-0.6, 0.5), "yaw": 24, "action": "wave", "scale": 1.3},
 }
 
 

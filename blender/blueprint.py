@@ -189,10 +189,6 @@ def build_workshop(m, sheet_width):
     mailbox.rotation_euler = (0, 0, math.radians(90))
     mailbox.scale = (0.9, 0.9, 0.9)
     diorama.build_job_digest(m, mailbox)
-    huddle = diorama.group("agent-huddle", (x, 0.35))
-    huddle.rotation_euler = (0, 0, math.radians(-90))
-    huddle.scale = (0.9, 0.9, 0.9)
-    diorama.build_huddle(m, huddle)
 
 
 def place_camera(scene, variant):

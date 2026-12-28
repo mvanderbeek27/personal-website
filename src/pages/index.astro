@@ -4,7 +4,7 @@ import ProjectCard from '../components/ProjectCard.astro';
 import { getCollection } from 'astro:content';
 import RouterToy from '../components/RouterToy.astro';
 import Volunteering from '../components/Volunteering.astro';
-import { Image, getImage } from 'astro:assets';
+import { Image, Picture, getImage } from 'astro:assets';
 import avatar from '../assets/figures/avatar.jpg';
 import wideStill from '../assets/splash/blueprint-wide.webp';
 import tallStill from '../assets/splash/blueprint-tall.webp';
@@ -12,6 +12,8 @@ import wideClip from '../assets/splash/blueprint-wide.mp4?url';
 import tallClip from '../assets/splash/blueprint-tall.mp4?url';
 import sheetLayout from '../assets/splash/sheet.json';
 import portrait from '../assets/photos/max-patio.jpg';
+import serverRack from '../assets/photos/server-rack.jpg';
+import serverInside from '../assets/photos/server-inside.jpg';
 import waving from '../assets/figures/waving.jpg';
 import whiteboard from '../assets/figures/whiteboard.jpg';
 import { POSITIONING, EMAIL, GITHUB, LINKEDIN, RESUME } from '../site';
@@ -165,6 +167,30 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       storage. I self-host a Headscale VPN for remote access and Pi-hole for DNS ad blocking.
     </p>
     <p class="meta">Personal project · Dec 2026 – Present · Two 12-core Xeons, four 1.2 TB SAS drives</p>
+    <div class="server-photos">
+      <figure>
+        <Picture
+          src={serverRack}
+          formats={['avif', 'webp']}
+          widths={[360, 600, 900]}
+          sizes="(max-width: 767px) 100vw, 24rem"
+          alt="A silver Dell rack server mounted in a black open-frame rack on wheels."
+          loading="lazy"
+        />
+        <figcaption>In its open-frame rack.</figcaption>
+      </figure>
+      <figure>
+        <Picture
+          src={serverInside}
+          formats={['avif', 'webp']}
+          widths={[300, 500, 800]}
+          sizes="(max-width: 767px) 100vw, 17rem"
+          alt="The server seen from above with its lid off: drive backplane, a row of fans, two processor heatsinks between memory slots and two power supplies."
+          loading="lazy"
+        />
+        <figcaption>Lid off: fans, both CPUs and the power supplies.</figcaption>
+      </figure>
+    </div>
   </section>
 
   <Volunteering />
@@ -848,6 +874,26 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
       min-height: 44px;
     }
   }
+  .server-photos {
+    display: grid;
+    grid-template-columns: minmax(0, 868fr) minmax(0, 609fr);
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+  }
+  .server-photos figure {
+    margin: 0;
+  }
+  .server-photos :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 1.25rem;
+  }
+  .server-photos figcaption {
+    margin-top: var(--space-2);
+    color: var(--color-muted);
+    font-size: 0.95rem;
+  }
   .figurine {
     width: 100%;
     height: auto;
@@ -919,6 +965,9 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     flex: none;
   }
   @media (max-width: 767px) {
+    .server-photos {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .hero-top {
       position: relative;
     }

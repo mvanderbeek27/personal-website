@@ -83,6 +83,7 @@ const WALL_TARGETS: Record<string, { name: string; clip: Clip; inset: number; sl
   research: { name: 'bookshelf', clip: 'point', inset: 0.02, slide: 0 },
   volunteering: { name: 'gallery', clip: 'point', inset: 0.02, slide: -0.9 },
   contact: { name: 'phone-corner', clip: 'wave', inset: 0.22, slide: 0.5 },
+  homelab: { name: 'item-homelab', clip: 'point', inset: 0.02, slide: 0 },
 };
 
 function skipped(obj: Object3D): boolean {

@@ -29,6 +29,7 @@ import { createLoops, restPose } from './loops';
 import { mergeStatic } from './merge';
 import { createGuide } from './guide';
 import { createEggs, type Eggs } from './eggs';
+import { createHomelab } from './homelab';
 import { createPosters } from './posters';
 import { createRightWall } from './right-wall';
 
@@ -191,6 +192,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
   scene.add(gltf.scene);
   const daylight = createDaylight(gltf.scene, scene, sun, hemi, timeOfDay(location.search, new Date()));
   renderer.toneMappingExposure = daylight.set(1);
+  const homelab = createHomelab(gltf.scene);
 
   const groups = new Map<string, Object3D>();
   const rest = new Map<string, Vector3>();
@@ -832,6 +834,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
       eggs?.dispose();
       posters.dispose();
       rightWall.dispose();
+      homelab.dispose();
       guide?.dispose();
       arrival?.stage.dispose();
       if (frame) cancelAnimationFrame(frame);

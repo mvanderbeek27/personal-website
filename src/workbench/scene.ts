@@ -224,7 +224,7 @@ export async function createWorkbench(opts: WorkbenchOptions): Promise<Workbench
 
   const loops = createLoops(gltf.scene, scene);
   if (opts.reducedMotion) restPose(loops);
-  const surroundings = ['room', 'bench']
+  const surroundings = ['room', 'bench', 'item-homelab']
     .map((name) => gltf.scene.getObjectByName(name))
     .filter((obj): obj is Object3D => obj !== undefined);
   for (const obj of surroundings) obj.removeFromParent();

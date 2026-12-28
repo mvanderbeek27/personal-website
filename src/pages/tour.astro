@@ -76,6 +76,7 @@ const items = [
   { key: 'item-book-trec', label: 'TREC 2025 paper', stop: 'research' },
   { key: 'item-book-router', label: 'LLM router research', stop: 'research' },
   ...photos.map((ph) => ({ key: `item-photo-${ph.name}`, label: ph.label, stop: 'volunteering' })),
+  { key: 'item-homelab', label: 'Home server', stop: 'work' },
   { key: 'item-homelab', label: 'Home server', stop: 'homelab' },
   { key: 'item-phonebook', label: 'Phone book', stop: 'contact' },
 ];
@@ -915,6 +916,11 @@ const stop = (name: keyof typeof stops) => JSON.stringify(stops[name]);
   }
   @media (max-width: 899px), (orientation: landscape) and (max-height: 600px) {
     .tour-labels :global([data-label-stop='volunteering']) {
+      display: none;
+    }
+  }
+  @media (max-aspect-ratio: 3/2), (max-height: 600px) {
+    .tour-labels :global([data-label-stop='work'][data-tour-label='item-homelab']) {
       display: none;
     }
   }

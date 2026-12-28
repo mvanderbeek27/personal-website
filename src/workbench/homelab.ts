@@ -12,7 +12,7 @@ import {
 } from 'three';
 import { AMBER, createDecorKit, INK, PAPER } from './decor';
 
-const POSITION = { x: 5.35, y: -3.4, z: 0.7 };
+const POSITION = { x: 4.85, y: -3.4, z: -0.5 };
 const FACING = 0.3;
 
 const WIDTH = 1.7;

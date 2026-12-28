@@ -158,6 +158,15 @@ const projects = (await getCollection('projects')).sort((a, b) => a.data.order -
     </div>
   </section>
 
+  <section id="home-server" aria-labelledby="server-title">
+    <h2 id="server-title">Home server</h2>
+    <p>
+      I run a Dell R630 rack server with Proxmox VE: Linux containers and VMs on ZFS mirrored
+      storage. I self-host a Headscale VPN for remote access and Pi-hole for DNS ad blocking.
+    </p>
+    <p class="meta">Personal project · Dec 2026 – Present · Two 12-core Xeons, four 1.2 TB SAS drives</p>
+  </section>
+
   <Volunteering />
 
   <section id="about" aria-labelledby="about-title">

@@ -11,6 +11,7 @@ stack:
   - Supabase
   - Postgres
   - Python
+  - Docker
 metric: In development
 links:
   site: https://www.schedulebuild.org/
@@ -39,6 +40,7 @@ Founder and sole developer.
 - A demand view so schools can see what courses students want.
 - Auth and row-level security on Supabase (Postgres) so each user sees only their own data.
 - A Python catalog scraper that loads course data.
+- pgTAP database tests that run against a local Supabase stack in Docker.
 
 ## Screenshots
 
@@ -56,7 +58,7 @@ In development. No school uses it yet.
 
 ## Stack
 
-Next.js on Vercel, Supabase (Postgres, auth, row-level security), Python catalog scraper.
+Next.js on Vercel, Supabase (Postgres, auth, row-level security), Python catalog scraper, Docker for the local database stack.
 
 ## Links
 
